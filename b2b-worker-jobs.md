@@ -856,3 +856,40 @@ Jay：希望一鍵把「心茶 B2C 已經完全入庫」的採購單標示完成
 - 改法：`shipFor`（printShip、建單後找配送單）、`fetchDocs`、`cleanShip`、`otherBatches` 找配送單前，用生產單大表（`生產單號`、`最早到貨日`、`最晚到貨日`）覆蓋 `src[].earliest／latest`（`withFreshDates`）。有變就寫回採購單（`src`、`srcDatesFixedAt`，卡片的最早到貨日跟著更新），`result.still` 寫例如 `PO-0747 生產單到貨日有改：20261030-7 12/9～12/11 → 12/5～12/7（照生產單大表更新）`。讀不到大表照舊用建單時的日期。
 - 備份：`b2b-worker.js.bak_2026-11-26-1`。測試：`tests/test-b2b-lock-dates.js`（17 項，含重現 PO-0747）。
 - **還沒實際跑**：重開 `start-b2b-worker.bat` → 啟動會自動掃 7 張鎖單；PO-0747 按「找配送單並列印」應找到 20261123-1 並列印（託運單要放厚紙）。
+
+## 19. SG 採購單被刪除 → 卡片鎖住、問要不要保留（Jay 2026-12-02，b2b-worker-2026-12-02-1、網頁 v2026-12-02-1）
+
+### 19-0 發生什麼事（PO-0786）
+
+- 11/27 建 PO-0786（喜餅＿林俊銘，生產單 20261029-4，AA00244×110，SG #211550）；當時 EIP 查不到生產單，標「缺生產單」。
+- 同仁發現心茶已取消，在 SG 刪掉採購單。之後心茶重開 20261029-4，「搜尋並下載」在 EIP 找到它，**掛回已刪除的 PO-0786**（現在只剩缺託運單）。
+- 根本原因：系統不知道 SG 那張被刪了。`known`（系統已有的生產單）照算 PO-0786，所以重開的生產單不會走新單流程。
+- SG 實測（2026-12-02 用 Jay 的 Chrome 唯讀查）：已刪除的單和不存在的單一樣，`purchase_order/{id}/edit` 回 **HTTP 200**，內容 `response.original = {status:false, message:'Failed to get purchase order'}`；用參考編號查清單也查不到。舊的 `sgPoDetail` 遇到這種回應會丟 `Cannot read properties of undefined`。
+
+### 19-1 偵測（`sgPoVerdict`、`sgPoAlive`、`checkSgAlive`）
+
+- 讀 `/edit`：有 `po_details` → 比對參考編號（空白不計）：一樣＝正常；不一樣＝`mismatch`（這個編號現在是別張單，**絕不能動那張 SG 單**）。
+- 沒有 `po_details` 而且是「Failed to get purchase order」→ 用參考編號查清單：查詢成功、沒有這個 id ＝ `gone`；查詢失敗或清單還有 ＝ `unknown`（不鎖）。401、500 也是 `unknown`。
+- gone／mismatch → 採購單寫 `sgGone: {at, verdict, sgId, sgRef?, by}`。
+- 什麼時候檢查：`scanSG`（每張先檢查才讀明細）、`scanNew`（搜尋新訂單時檢查所有未完成的單）、工作程式啟動（未完成的單也排進 scanSG）。
+- 鎖住或作廢的單（`isLive` 為 false）：`fetchDocs` 跳過、`cleanShip`、`otherBatches` 不算、`scanSG` 不補接收。
+
+### 19-2 回報頁（`poBucket`、`drawLocked`）
+
+- 鎖住的卡片排在清單最前面（紅條「⛔ SG 採購單已被刪除」），點開只有說明和兩個按鈕，不能回報、不能列印。
+- **保留：在 SG 重建採購單** → 新工作 `rebuildPO {po}`：再確認一次 SG 真的沒有（其實還在就解除鎖住、不重建）→ 用 SKU 找 SG 品項 → 用原本的參考編號建新 SG 單（日期＝今天）→ 讀回核對 → 新採購單文件（資料照抄，`rebuiltFrom`）→ 舊的 `status: 'void'`、`void.reason: 'rebuilt'`、`void.movedTo` → 印新的採購單（舊紙本丟掉）。已有回報批次的不自動重建（請找 Jay）。
+- **不保留：結案隱藏**（按兩次確認）→ 網頁直接寫 `status: 'void'`、`void: {at, by, reason: 'not-kept'}`。SG 那張已經不在，不刪任何 SG 單（mismatch 的情況那個編號是別人的單，更不能刪）。
+- 作廢的單不出現在清單；直接開網址會顯示「已作廢／已改為 PO-xxxx」。
+
+### 19-3 之後又出現（`prodIndex`、`pickNewRows`）
+
+- 作廢（不保留）的採購單不算系統已有；它的生產單另外記在 `voided`。
+- 生產單大表又出現這張生產單：就算大表已有列印日期也重新開單（大表已生產的不重開），預覽與執行紀錄標示「⚠ 之前刪除過：20261029-4（PO-0786 12/2 某某 不保留）」，`plannedData[].voidedBefore`。
+- 重建（保留）的不算刪除過：生產單算在新採購單。
+
+### 實作狀態（2026-12-02）
+
+- `心茶自動化\B2B\b2b-worker.js` b2b-worker-2026-12-02-1，備份 `b2b-worker.js.bak_2026-12-02-1`；`node --check` 通過。
+- `xintea-b2b.html` v2026-12-02-1（git）；script 抽出 `node --check` 通過；試用模式瀏覽器實測：鎖住卡片排最前、兩個按鈕、不保留按兩次後變作廢並從清單消失、沒有 console 錯誤。
+- 測試：`tests/test-b2b-sg-gone.js <B2B 資料夾>` 32 項（改前 15 項失敗，用 SG 實測回應與 PO-0786 真實資料）；回歸 test-b2b-web 6/6、test-b2b-lock-dates、test-b2c-lock、test-worker-listen 5/5、test-sg-wait 7/7、test-ship-web 29/29 都過。
+- **還沒實際跑**：重開 `start-b2b-worker.bat` → 啟動 scanSG 應把 PO-0786 標成 SG 已刪除；回報頁 PO-0786 變成鎖住卡片 → 按「保留」→ 應建出新 PO（PO-0794 左右）並印出採購單。`rebuildPO` 的 SG 建單沿用 `sgCreatePO`（跟正式建單同一段），但還沒在真的 SG 跑過。
