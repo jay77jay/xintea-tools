@@ -46,7 +46,9 @@ if (W) {
     products: [{ id: 1, item_id: 9, isku: 'AA00244 ', name: '禮盒', cost: '0', quantity: 110, received: 0, in_stock: 0, status: 0, units: [] }, { id: 2, item_id: 8, isku: 'X', cost: '0', quantity: 5, received: 5, in_stock: 0, status: 0 }] });
   const b = W.sgQtyBody(g(), { AA00244: 135, X: 5 });
   ok(!b.error && b.body.stock_lists[0].quantity === 135 && b.body.stock_lists[1].quantity === 5, 'SG 送出：只改那一項');
-  ok(b.body.stock_lists.every((x) => x.quantity_changed === 0 && x.received_changed === 0), 'SG 送出：不動庫存、不動接收');
+  ok(b.body.stock_lists.every((x) => x.received_changed === 0 && x.units.every((u) => u.quantity_changed === 0)), 'SG 送出：不動接收');
+  ok(b.body.stock_lists[0].quantity_changed === 25 && b.body.stock_lists[1].quantity_changed === 0, 'SG 送出：差額＝新－舊（跟 SG 編輯頁一樣；PO-0794 差額送 0 沒改到）');
+  ok(W.sgQtyBody(g(), { AA00244: 100, X: 5 }).body.stock_lists[0].quantity_changed === -10, 'SG 送出：減少時差額是負的');
   ok(b.body.po_details.status === 1 && b.body.delete_ids.length === 0, 'SG 送出：不鎖單、不刪品項');
   ok(/鎖定/.test(W.sgQtyBody(Object.assign(g(), { po_details: { status: 0 } }), { AA00244: 135, X: 5 }).error || ''), 'SG 已鎖單 → 不改');
   ok(/已接收/.test(W.sgQtyBody(g(), { AA00244: 135, X: 3 }).error || ''), '新數量小於已接收 → 不改');
@@ -82,7 +84,7 @@ ok((src.match(/const VERSION = '([^']+)'/) || [])[1] > 'b2b-worker-2026-12-02-1'
 async function flow({ ignore = false, gone = false, printFail = false, eip = 135 } = {}) {
   let doc = P({ qtyDiff: { key: 'k', items: [] }, ref: 'R', date: '2026-12-02' }), puts = 0, printed = 0;
   const sgq = { id: 212394, po_id: 794, history: [], addresses: [], po_details: { status: 1, vendor_reference: 'R' }, products: [{ id: 1, item_id: 9, isku: 'AA00244', cost: '0', quantity: 110, received: 0, in_stock: 0 }] };
-  const page = { evaluate: async (f, arg) => { if (arg.body) { puts++; if (!ignore) sgq.products[0].quantity = arg.body.stock_lists[0].quantity; return { ok: true, http: 200, t: '' }; } return { http: 200, g: JSON.parse(JSON.stringify(sgq)) }; } };
+  const page = { evaluate: async (f, arg) => { if (arg.body) { puts++; if (!ignore) sgq.products[0].quantity += arg.body.stock_lists[0].quantity_changed;   /* 真的 SG 照差額改（2026-12-02 PO-0794 實測：差額 0 → 回成功但數量不變） */ return { ok: true, http: 200, t: '' }; } return { http: 200, g: JSON.parse(JSON.stringify(sgq)) }; } };
   const dref = { get: async () => ({ data: () => doc }) };
   const db = { collection: () => ({ doc: () => dref }), runTransaction: async (f) => f({ get: dref.get, update: (r, u) => { doc = Object.assign({}, doc, u); } }) };
   const names = ['qtyAlerts', 'qtyDiffs', 'applyQty', 'sgQtyBody', 'sgQtyCheck', 'sgRead', 'sgSetQty', 'fixQty'];

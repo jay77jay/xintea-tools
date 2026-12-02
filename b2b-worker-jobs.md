@@ -906,10 +906,18 @@ Jay：希望一鍵把「心茶 B2C 已經完全入庫」的採購單標示完成
 - 偵測 `qtyDiffs`：跟生產單大表比（每次 `scanNew`），加上紅條裡的數量異動（**不管有沒有按過確認**）；`fetchDocs` 找到生產單也比。不符寫 `qtyDiff: {at, key, items}`。大表沒有這張、數量空白 → 不判斷。
 - 回報頁：卡片鎖住。「改成新數量」→ 工作 `fixQty`；「維持原數量」要填原因 → `qtyKept`（同一個不符不再鎖，心茶再改就重新鎖）。兩者都記 `qtyLog`（誰、何時、改什麼）。
 - 沒處理完：回報存檔（交易內）擋「已完成」、`scanSG` 不鎖 SG。
-- `fixQty`（Jay：自動改 SG、以最新資訊）：重讀 EIP＋大表（兩邊不一致就不改）→ 確認 SG 是同一張單、還沒鎖 → PUT 只換 `quantity`（`quantity_changed` 動庫存，固定 0）→ 讀回核對數量、已接收、入庫、狀態 → 才更新卡片並重印採購單。料號不同、有單價、新數量小於已接收／已回報 → 不自動改。
+- `fixQty`（Jay：自動改 SG、以最新資訊）：重讀 EIP＋大表（兩邊不一致就不改）→ 確認 SG 是同一張單、還沒鎖 → PUT 換 `quantity`，並送 `quantity_changed`＝新－舊（見 20-1）→ 讀回核對數量、已接收、入庫、狀態 → 才更新卡片並重印採購單。料號不同、有單價、新數量小於已接收／已回報 → 不自動改。
 - `rebuildPO` 改用最新數量（`latestFor`），不照抄 `ack`。
 - 備份 `b2b-worker.js.bak_2026-12-02-2`。測試 `tests/test-b2b-qty.js`（含 fixQty 整段，假 SG）；回歸照樣通過；試用模式瀏覽器實測鎖卡、原因必填、擋完成、維持原數量。
 - **還沒驗證**：SG 改數量的 PUT 沒在真的 SG 跑過（SG 編輯頁程式查不到送出格式，靠讀回把關）。
+
+### 20-1 SG 改數量沒改到（PO-0794，b2b-worker-2026-12-02-3）
+
+- 現象：14:32 按「改成新數量」→ SG 回成功，但讀回仍是 110；卡片維持鎖住、沒重印（讀回核對有擋下）。
+- 原因：SG 後端照 `stock_lists[].quantity_changed` 這個差額改數量，我送了 0。原本寫「quantity_changed 是動庫存」是錯的，測試的假 SG 也照 `quantity` 改，所以沒抓到。
+- 依據：SG 採購單編輯頁（前端分段檔 76643）送 `quantity_changed: quantity - oriQty`、`received_changed: received - oriReceived`；我們建單送 `quantity_changed: 數量`、接收送 `received_changed: 差額`，規則相同。
+- 備份 `b2b-worker.js.bak_2026-12-02-3`。假 SG 改成照差額改後，`tests/test-b2b-qty.js` 改前 4 項失敗、改後全過。
+- **還沒驗證**：新版還沒在真的 SG 跑過（要重開工作程式，再按一次「改成新數量」）。
 
 ## 21. 舊版分頁提醒、擋回報（Jay 2026-12-02，網頁 v2026-12-02-4）
 
