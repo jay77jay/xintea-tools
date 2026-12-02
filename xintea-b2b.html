@@ -102,6 +102,10 @@ tr.det td{background:#fbfbfc;font-size:13px;color:#444}
 .dates .lbl{flex:0 0 100%}
 .dates input{width:auto;flex:1;min-width:0;padding:7px}
 .hidden{display:none!important}
+#staleBar{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--red);color:#fff;padding:12px 14px;display:flex;gap:10px;align-items:center;font-size:14px}
+body:has(#staleBar:not(.hidden)){padding-bottom:110px}
+#staleBar span{flex:1}
+#staleBar button{background:#fff;color:var(--red);flex:none;font-weight:700}
 </style>
 </head>
 <body>
@@ -124,12 +128,13 @@ tr.det td{background:#fbfbfc;font-size:13px;color:#444}
   <section id="v-month" class="hidden"></section>
   <section id="v-admin" class="hidden"></section>
 </main>
+<div id="staleBar" class="hidden"><span id="staleTxt"></span><button class="btn" id="staleReload">重新整理</button></div>
 <script>
 /* =========================================================
    心茶B2B 生產回報  xintea-b2b.html
    ★★★ 可調整設定 ★★★
    ========================================================= */
-const APP_VERSION = 'v2026-12-02-3';
+const APP_VERSION = 'v2026-12-02-4';
 const COL_PO = 'xintea_b2b_po';                        // ★★★ Firestore 集合
 const BOX_TYPES = [                                    // ★★★ 箱型按鈕（順序即畫面順序）
   // 2026-11-24 Jay：只放包材。黑貓、LALA 是物流（配送單已有資料），算進來會虛增訂單處理費 → 拿掉；包材加 B01。
@@ -278,6 +283,40 @@ function doneBlocked(p, status){
   return !!p.qtyDiff && status === 'done';
 }
 
+/* ---------- 規格 21：開著的分頁是舊版 → 提醒重新整理、擋住回報 ---------- */
+let STALE_VER = '';   // 線上比這個分頁新的版本號（空字串＝目前是最新）
+function pageVersion(text){
+  const m = String(text || '').match(/const APP_VERSION = '(v[0-9-]+)'/);
+  return m ? m[1] : '';
+}
+/** a 比 b 舊？（逐段比數字，同一天第 10 版比第 9 版新；讀不到線上版本不算舊） */
+function verOlder(a, b){
+  const x = (String(a).match(/[0-9]+/g) || []).map(Number), y = (String(b).match(/[0-9]+/g) || []).map(Number);
+  if (!x.length || !y.length) return false;
+  for (let i = 0; i < Math.max(x.length, y.length); i++){ const d = (x[i] || 0) - (y[i] || 0); if (d) return d < 0; }
+  return false;
+}
+/** 讀線上版本；讀不到（沒網路、逾時）就維持原狀，不擋人 */
+async function checkVersion(){
+  try {
+    const r = await Promise.race([fetch(location.href.split('#')[0], {cache:'no-store'}), new Promise((_, no) => setTimeout(() => no(new Error('逾時')), 5000))]);
+    const live = r.ok ? pageVersion(await r.text()) : '';
+    if (verOlder(APP_VERSION, live)) STALE_VER = live;
+  } catch(e){ console.warn('檢查線上版本失敗', e.message); }
+  if (STALE_VER){ $('staleTxt').textContent = `這個分頁是舊版（${APP_VERSION}），線上已是 ${STALE_VER}。請先記下正在填的數字，再重新整理；更新前不能回報。`; $('staleBar').classList.remove('hidden'); }
+  return STALE_VER;
+}
+function startVersionWatch(){
+  $('staleReload').onclick = async () => {
+    $('staleReload').disabled = true;
+    try { await fetch(location.href.split('#')[0], {cache:'reload'}); } catch(e){}
+    location.reload();
+  };
+  setInterval(checkVersion, 5*60e3);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
+  checkVersion();
+}
+
 /** 讀禮盒工具的 BOM（同一個 Firebase 專案）；失敗就沿用內建備份，不影響其他功能 */
 async function loadBom(){
   try {
@@ -291,6 +330,7 @@ async function loadBom(){
 
 /* ---------- 啟動 ---------- */
 async function boot(){
+  startVersionWatch();
   if (DEMO){
     $('demoBar').classList.remove('hidden'); $('who').textContent = '試用模式';
     await Store.loadAll(); route(); return;
@@ -576,8 +616,9 @@ function startFormLive(po){
     if (!d.exists || d.metadata.hasPendingWrites || FORM_BUSY) return;
     Store.cache[po] = d.data();
     if (!$('formPo') || $('formPo').dataset.po !== po) return;
-    if (formDirty()) refreshProgress(d.data());
-    else drawForm(d.data());
+    const key = $('formPo').dataset.key;   // 數量不符頁：不符的內容變了（改好、又被改）一定重畫
+    if (formDirty() && (!key || key === ((d.data().qtyDiff || {}).key))) refreshProgress(d.data());
+    else { drawForm(d.data()); if (JOB_ID) watchJob(JOB_ID); }   // 規格 21：重畫後執行結果不消失
   }, e => console.error('即時更新失敗', e.message));
 }
 /** 正在填寫中（有填數量、箱數、備註或勾選）就不整頁重畫，只更新進度數字 */
@@ -585,7 +626,7 @@ function formDirty(){
   const el = $('v-report');
   return [...el.querySelectorAll('.fQty')].some(i => i.value.trim() !== '')
     || [...el.querySelectorAll('.bx .v')].some(v => num(v.textContent) > 0)
-    || !!($('fNote') && $('fNote').value.trim()) || !!($('fForce') && $('fForce').checked);
+    || !!($('fNote') && $('fNote').value.trim()) || !!($('keepWhy') && $('keepWhy').value.trim()) || !!($('fForce') && $('fForce').checked);
 }
 function prgHtml(pg, sku){
   const ord = pg.ord[sku] || 0, rep = pg.rep[sku] || 0;
@@ -600,6 +641,7 @@ function refreshProgress(p){
 const sgPending = (p, pg) => !!p.sgId && !p.sgLocked && pg.tRep > pg.tSg;
 /** 在資料庫裡改批次清單（交易：以資料庫最新內容為準，多人同時送出不會互相蓋掉） */
 async function commitReps(po, mut, force){
+  if (await checkVersion()) throw Object.assign(new Error('這個分頁是舊版，還沒存。請先記下填的數字，再按畫面下方「重新整理」'), {stale:true});
   const build = cur => {
     const nr = mut(repsOf(cur)); const r = rollup(cur, nr, force);
     if (doneBlocked(cur, r.status)) throw new Error('生產單數量和系統不符，還沒處理完不能回報完成。請回清單重新打開這張');
@@ -654,7 +696,7 @@ function drawLocked(p){
   const v = p.void || {};
   el.innerHTML = `<div class="card">
     <button class="btn gray" id="back" style="padding:6px 12px;font-size:13px">← 清單</button>
-    <h2 style="margin-top:10px">${esc(p.po)} <span class="tag miss">${p.status === 'void' ? '已作廢' : '已鎖住'}</span></h2>
+    <span id="formPo" data-po="${esc(p.po)}"></span><h2 style="margin-top:10px">${esc(p.po)} <span class="tag miss">${p.status === 'void' ? '已作廢' : '已鎖住'}</span></h2>
     <div>${esc(p.customer||'')}　<span class="mut">生產單 ${esc(prods)}　${(p.lines||[]).map(l => esc(l.sku) + '×' + l.qty).join('、')}</span></div>
     ${p.status === 'void' ? `<div class="msg ok">${v.reason === 'rebuilt' ? `已在 SG 重建，改為 <b>${esc(v.movedTo || '')}</b>（${esc(v.by || '')} ${esc(fmtAt(v.at))}）。舊的採購單紙本請丟掉。` : `不保留，已結案隱藏（${esc(v.by || '')} ${esc(fmtAt(v.at))}）。心茶之後又開同一張生產單，搜尋新訂單會重新開單並標示「之前刪除過」。`}</div>`
     : `<div class="redbox"><div class="t">⛔ ${why}</div>
@@ -692,7 +734,7 @@ function drawQty(p){
   const skuBad = d.items.some(x => x.kind === 'sku');
   el.innerHTML = `<div class="card">
     <button class="btn gray" id="back" style="padding:6px 12px;font-size:13px">← 清單</button>
-    <h2 style="margin-top:10px">${esc(p.po)} <span class="tag miss">已鎖住</span></h2>
+    <span id="formPo" data-po="${esc(p.po)}" data-key="${esc(d.key)}"></span><h2 style="margin-top:10px">${esc(p.po)} <span class="tag miss">已鎖住</span></h2>
     <div>${esc(p.customer||'')}　<span class="mut">${(p.lines||[]).map(l => esc(l.sku) + '×' + l.qty).join('、')}</span></div>
     <div class="redbox"><div class="t">⛔ 生產單數量和系統不符</div>
       ${d.items.map(x => `<div>・生產單 ${esc(x.prodNo)}　${esc(x.sku)}　系統 <b>${x.from}</b> → 心茶 <b>${x.to}</b>${x.kind === 'sku' ? '（料號不同）' : ''} <span class="mut">${esc(x.source)}</span></div>`).join('')}
@@ -856,7 +898,7 @@ function drawForm(p){
         try { watchSG(await queueSG(p.po), p.po); }
         catch(e){ $('sgStat').innerHTML = `<div class="msg warn">SG 接收工作沒排進去（${esc(e.message)}）。回報已存好，之後按「掃描 SG 接收」會補。</div>`; }
       } else $('sgStat').innerHTML = '<div class="msg warn">試用模式不會送到 SG。</div>';
-    } catch(e){ FORM_BUSY = false; $('fSubmit').disabled = false; $('fMsg').innerHTML = `<div class="msg err">送出失敗：${esc(e.message)}\n請再按一次，或拍照給 Jay。</div>`; }
+    } catch(e){ FORM_BUSY = false; $('fSubmit').disabled = false; $('fMsg').innerHTML = `<div class="msg err">送出失敗：${esc(e.message)}${e.stale ? '' : '\n請再按一次，或拍照給 Jay。'}</div>`; }
   };
 }
 
