@@ -129,7 +129,7 @@ tr.det td{background:#fbfbfc;font-size:13px;color:#444}
    心茶B2B 生產回報  xintea-b2b.html
    ★★★ 可調整設定 ★★★
    ========================================================= */
-const APP_VERSION = 'v2026-12-02-2';
+const APP_VERSION = 'v2026-12-02-3';
 const COL_PO = 'xintea_b2b_po';                        // ★★★ Firestore 集合
 const BOX_TYPES = [                                    // ★★★ 箱型按鈕（順序即畫面順序）
   // 2026-11-24 Jay：只放包材。黑貓、LALA 是物流（配送單已有資料），算進來會虛增訂單處理費 → 拿掉；包材加 B01。
@@ -269,7 +269,13 @@ const Store = {
 function poBucket(p){
   if (p.status === 'void') return 'void';
   if (p.sgGone && p.status !== 'done') return 'locked';
+  if (p.qtyDiff && p.status !== 'done') return 'qty';   // 規格 20：生產單數量／料號跟系統不符
   return p.status === 'done' ? 'done' : 'open';
+}
+
+/** 規格 20：數量不符還沒處理完 → 不能變成已完成 */
+function doneBlocked(p, status){
+  return !!p.qtyDiff && status === 'done';
 }
 
 /** 讀禮盒工具的 BOM（同一個 Firebase 專案）；失敗就沿用內建備份，不影響其他功能 */
@@ -350,7 +356,7 @@ function renderList(){
     const hit = p => !q || [p.po, p.customer, p.ref, ...(p.lines||[]).map(l => l.sku), ...srcOf(p).map(s => s.prodNo)].join(' ').toLowerCase().includes(q);
     const all = Store.list().filter(hit).map(p => ({p, m: meta(p)}));
     // 規格 19：SG 已刪除（鎖住）的排最前面；作廢的不顯示
-    const open = [...all.filter(x => poBucket(x.p) === 'locked'), ...all.filter(x => poBucket(x.p) === 'open').sort(SORTS[SORT].fn)];
+    const open = [...all.filter(x => poBucket(x.p) === 'locked'), ...all.filter(x => poBucket(x.p) === 'qty'), ...all.filter(x => poBucket(x.p) === 'open').sort(SORTS[SORT].fn)];
     const done = all.filter(x => poBucket(x.p) === 'done').sort((a,b) => (b.p.done?.at||'').localeCompare(a.p.done?.at||'')).slice(0, 20);
     $('listOpen').innerHTML = open.length ? open.map(itemHtml).join('') : '<p class="mut">沒有待回報的採購單。</p>';
     // 2026-11-26（Jay）：已完成的單預設隱藏，點「已完成 N 張」才展開；搜尋時有符合的已完成單就自動展開
@@ -382,7 +388,7 @@ function renderList(){
 
 /* ---------- 按鈕工作（由電腦上的 B2B 工作程式執行） ---------- */
 const COL_JOB = 'xintea_b2b_jobs';
-const JOB_NAMES = {scanSG:'掃描 SG 接收', scanNew:'搜尋新訂單', fetchDocs:'搜尋並下載缺少的單據', printShip:'找配送單並列印', cleanShip:'清理抓錯的配送單', rebuildPO:'在 SG 重建採購單'};
+const JOB_NAMES = {scanSG:'掃描 SG 接收', scanNew:'搜尋新訂單', fetchDocs:'搜尋並下載缺少的單據', printShip:'找配送單並列印', cleanShip:'清理抓錯的配送單', rebuildPO:'在 SG 重建採購單', fixQty:'改成新數量'};
 /** 開單範圍（最早到貨日截止日）：預設今天＋10 天；手動改過的當天內沿用 */
 const LEAD_DAYS = 10;
 function scanRange(){
@@ -412,7 +418,7 @@ const JOB_SHOWN = {
   printShip: ['printed','still','backfilled','errors'],
   scanNew: ['created','shipPrinted','shipStill','createdMissing','backfilled','gone','eipMissing','errors','planned','plannedData','printedNotIn','changed','later','skipped']
 };
-const RESULT_NAMES = {removed:'已移除不屬於這批的配送單', still:'還是找不到／沒有變動', errors:'錯誤', warnings:'提醒', created:'已建立', sgGone:'⛔ SG 採購單已被刪除（卡片已鎖住，請點開決定要不要保留）'};
+const RESULT_NAMES = {removed:'已移除不屬於這批的配送單', still:'還是找不到／沒有變動', errors:'錯誤', warnings:'提醒', created:'已建立', changedQty:'已改成新數量（SG、卡片都改好）', qtyBad:'⛔ 生產單數量不符（卡片已鎖住，請點開處理）', sgGone:'⛔ SG 採購單已被刪除（卡片已鎖住，請點開決定要不要保留）'};
 /** 規格 19-4：預覽「確認建立」要送哪些生產單。ok＝可建立的（排除試抓、SG 找不到品項）；
  *  之前刪除過（voidedBefore）的只有在 checked（ok 裡的索引）裡才送出。純函式（有 Node 測試） */
 function applyPick(plannedData, checked){
@@ -490,6 +496,8 @@ function itemHtml({p, m}){
   const qty = (p.lines||[]).reduce((s,l) => s + num(l.qty), 0);
   const pg = progress(p);
   if (poBucket(p) === 'locked') return `<button class="po-item alert" data-po="${esc(p.po)}"><div class="alertbar">⛔ SG 採購單已被刪除，卡片已鎖住：點開決定要不要保留</div><div class="in">
+    <b>${esc(p.po)}</b><span class="tag miss">已鎖住</span><br><span>${esc(p.customer||'')}</span> · <span class="mut">生產單 ${esc((p.prodNos||[]).map(stripNo).join('、'))}　${(p.lines||[]).map(l => esc(l.sku) + '×' + l.qty).join('、')}</span></div></button>`;
+  if (poBucket(p) === 'qty') return `<button class="po-item alert" data-po="${esc(p.po)}"><div class="alertbar">⛔ 生產單數量不符：${esc(qtyText(p))}　點開處理</div><div class="in">
     <b>${esc(p.po)}</b><span class="tag miss">已鎖住</span><br><span>${esc(p.customer||'')}</span> · <span class="mut">生產單 ${esc((p.prodNos||[]).map(stripNo).join('、'))}　${(p.lines||[]).map(l => esc(l.sku) + '×' + l.qty).join('、')}</span></div></button>`;
   const st = p.status === 'done' ? `<span class="tag ok">已完成 ${esc(md(p.done?.date))}</span>`
     : pg.tRep > 0 ? `<span class="tag wait">進行中 ${pg.tRep}／${pg.tOrd}</span>` : `<span class="tag wait">待回報</span>`;
@@ -594,6 +602,7 @@ const sgPending = (p, pg) => !!p.sgId && !p.sgLocked && pg.tRep > pg.tSg;
 async function commitReps(po, mut, force){
   const build = cur => {
     const nr = mut(repsOf(cur)); const r = rollup(cur, nr, force);
+    if (doneBlocked(cur, r.status)) throw new Error('生產單數量和系統不符，還沒處理完不能回報完成。請回清單重新打開這張');
     return {r, nr, data: {reports: nr, status: r.status, done: r.done, forceDone: !!force, sync: Object.assign({}, cur.sync, {sg:false, sheet:false}), updatedAt: new Date().toISOString()}};
   };
   if (DEMO){ const cur = Store.cache[po]; const b = build(cur); Object.assign(cur, b.data); return {r: b.r, newReps: b.nr, cur}; }
@@ -662,7 +671,7 @@ function drawLocked(p){
   </div>`;
   $('back').onclick = renderList;
   if ($('keepPo')) $('keepPo').onclick = () => {
-    if (!confirm(`在 SG 重建 ${p.po} 的採購單？\n\n會建立一張新號碼的 SG 採購單並列印，${p.po} 作廢。`)) return;
+    if (!confirm(`在 SG 重建 ${p.po} 的採購單？\n\n會用心茶最新數量建立一張新號碼的 SG 採購單並列印，${p.po} 作廢。`)) return;
     $('keepPo').disabled = true; $('dropPo').disabled = true;
     startJob('rebuildPO', {po: p.po});
   };
@@ -676,9 +685,47 @@ function drawLocked(p){
     } catch(e){ b.disabled = false; alert('結案失敗：' + e.message); }
   };
 }
+const qtyText = p => ((p.qtyDiff || {}).items || []).map(x => `${x.sku} ${x.from} → ${x.to}${x.kind === 'sku' ? '（料號不同）' : ''}`).join('、');
+/** 規格 20：生產單數量／料號跟系統不符 → 卡片鎖住，選「改成新數量」或「維持原數量」 */
+function drawQty(p){
+  const el = $('v-report'), d = p.qtyDiff, reps = repsOf(p);
+  const skuBad = d.items.some(x => x.kind === 'sku');
+  el.innerHTML = `<div class="card">
+    <button class="btn gray" id="back" style="padding:6px 12px;font-size:13px">← 清單</button>
+    <h2 style="margin-top:10px">${esc(p.po)} <span class="tag miss">已鎖住</span></h2>
+    <div>${esc(p.customer||'')}　<span class="mut">${(p.lines||[]).map(l => esc(l.sku) + '×' + l.qty).join('、')}</span></div>
+    <div class="redbox"><div class="t">⛔ 生產單數量和系統不符</div>
+      ${d.items.map(x => `<div>・生產單 ${esc(x.prodNo)}　${esc(x.sku)}　系統 <b>${x.from}</b> → 心茶 <b>${x.to}</b>${x.kind === 'sku' ? '（料號不同）' : ''} <span class="mut">${esc(x.source)}</span></div>`).join('')}
+      <div class="mut" style="margin-top:4px">${esc(fmtAt(d.at))} 發現。處理完才能回報，也不會鎖 SG。${reps.length ? `這張已有 ${reps.length} 批回報。` : ''}</div>
+      ${skuBad ? '<div class="msg err">料號不同，程式不會自動改，請找 Jay。</div>' : `<div style="margin-top:8px"><b>改成新數量</b><div class="mut">工作程式會重新讀 EIP 和生產單大表的最新數量，改 SG 採購單，核對後更新卡片、重印採購單。</div>
+      <button class="btn" id="fixQty" style="margin-top:6px">改成新數量（自動改 SG）</button></div>`}
+      <div style="margin-top:12px"><b>維持原數量</b><input id="keepWhy" placeholder="原因（必填），例如：跟心茶確認照 110 做" style="margin-top:6px">
+      <button class="btn red" id="keepQty" style="margin-top:6px">維持原數量</button><div id="qMsg"></div></div></div>
+    <div id="jobPanel"></div></div>`;
+  $('back').onclick = renderList;
+  if ($('fixQty')) $('fixQty').onclick = () => {
+    if (!confirm(`${p.po} 改成心茶最新的數量？\n\n會真的改 SG 採購單，並重印採購單。`)) return;
+    $('fixQty').disabled = true; $('keepQty').disabled = true; startJob('fixQty', {po: p.po});
+  };
+  $('keepQty').onclick = async () => {
+    const why = $('keepWhy').value.trim();
+    if (!why){ $('qMsg').innerHTML = '<div class="msg err">請填維持原數量的原因。</div>'; return; }
+    $('keepQty').disabled = true;
+    try {
+      const cur = await Store.get(p.po);
+      if (!cur || !cur.qtyDiff || cur.qtyDiff.key !== d.key) throw new Error('資料剛剛有變動，請回清單重新打開');
+      const at = new Date().toISOString(), by = user ? (user.displayName || user.email) : '';
+      const acks = meta(cur).alerts.filter(a => /數量 \d+ → \d+/.test(a.text)).map(alertKey);
+      await Store.save(p.po, {qtyDiff: null, qtyKept: {key: d.key, reason: why, by, at}, ack: [...new Set([...(cur.ack||[]), ...acks])],
+        qtyLog: [...(cur.qtyLog||[]), {at, by, action: 'kept', what: d.items.map(x => `${x.prodNo} ${x.sku} ${x.from}（心茶 ${x.to}）`).join('、'), reason: why}]});
+      openForm(p.po);
+    } catch(e){ $('keepQty').disabled = false; $('qMsg').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+  };
+}
 function drawForm(p){
   const el = $('v-report');
   if (poBucket(p) === 'locked' || poBucket(p) === 'void') return drawLocked(p);
+  if (poBucket(p) === 'qty') return drawQty(p);
   const m = meta(p);
   const reps = repsOf(p);
   const pg = progress(p);
@@ -954,7 +1001,7 @@ function renderAdmin(){
     <p class="mut">已完成的採購單：工作程式在 SG 接收數和回報數一致後打勾「SG 已接收」，回填 B2B進度管理表「已生產日期」後打勾「Google 表」（工作程式沒開時，開了之後會接著做）。之後又有人改回報，兩欄會變回待處理、重新同步。</p>
     ${unsynced.length ? `<div class="scroll"><table><tr><th>採購單</th><th>完成日</th><th>SG 已接收</th><th>Google 表</th></tr>
       ${unsynced.map(p => `<tr><td>${esc(p.po)}</td><td>${esc(p.done.date)}</td><td>${p.sync?.sg ? '✔' : '待處理'}</td><td>${p.sync?.sheet ? '✔' : '待處理'}</td></tr>`).join('')}</table></div>` : '<div class="msg ok">全部已同步。</div>'}
-    <p class="mut">共 ${all.length} 張採購單，待回報 ${all.filter(p => poBucket(p) === 'open').length} 張、鎖住 ${all.filter(p => poBucket(p) === 'locked').length} 張。BOM ${Object.keys(BOM.boms).length} 個禮盒、${Object.keys(BOM.materials).length} 種料（來源：${esc(BOM_SRC)}）。版本 ${APP_VERSION}</p></div>`;
+    <p class="mut">共 ${all.length} 張採購單，待回報 ${all.filter(p => poBucket(p) === 'open').length} 張、鎖住 ${all.filter(p => ['locked','qty'].includes(poBucket(p))).length} 張。BOM ${Object.keys(BOM.boms).length} 個禮盒、${Object.keys(BOM.materials).length} 種料（來源：${esc(BOM_SRC)}）。版本 ${APP_VERSION}</p></div>`;
 }
 
 /* ---------- 給 Claude 用的同步介面（在已登入的頁面 console 呼叫） ---------- */
