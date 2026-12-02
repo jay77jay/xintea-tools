@@ -5,7 +5,7 @@
 - 以繁體中文回覆；專有名詞第一次出現先用白話解釋。
 - Jay 提出設計時，先查現行程式已經做到哪裡、有哪些現成方案，再給建議（附理由與代價）。
 - 改程式：先講根本原因 → 先寫測試看到紅燈 → 改之前先留退路（見下一條）→ 更新版本號 → `node --check` → 測試轉綠。
-- 留退路：在 git 的程式（這個 repo、`心茶自動化\B2B`）改之前先確認 git 是乾淨的，改完提交並推送，不再存 `.bak_…`。不在 git 的（`shipment\`、`xintea_stage2.py`）照舊先備份 `.bak_…`。
+- 留退路：在 git 的程式（這個 repo、`心茶自動化\B2B`、`shipment\`）改之前先確認 git 是乾淨的，改完提交並推送，不再存 `.bak_…`。不在 git 的（`xintea_stage2.py`、`shipment_handoff.md`）照舊先備份 `.bak_…`。
 - 規格與實作紀錄寫在 `b2b-worker-jobs.md`（各節「實作狀態」寫版本號、備份檔名、測試結果、還沒驗證的地方）。
 - 讀 Firestore 正式工作紀錄前要先問 Jay。
 
@@ -14,7 +14,7 @@
 - 這個 repo 只有網頁（GitHub Pages）、規格、測試。
 - 工作程式（`b2b-worker.js`、`b2c-start.js`、`b2c-ship.js`）在 `D:\AI Design Project\心茶自動化\B2B`，GitHub 私人 repo `jay77jay/xintea-b2b-worker`。`.gitignore` 是白名單，新增程式檔要在裡面加一行；`credentials.json`、`firebase-key.json`、`chrome-profile` 不可進 git。
 - 推上 GitHub 不會自動部署：公司電腦要 pull（或直接在那裡改），再重新啟動。換電腦要自己補 `credentials.json`、`firebase-key.json`，並跑 `npm install`。
-- `shipment\shipment.html`、`agent-driver.js`、`xintea_stage2.py` 只在公司電腦，雲端 session 改不到也測不到。`tests/` 裡的測試大多要傳這些資料夾（或 B2B 資料夾）的路徑才跑得起來。
+- `shipment\shipment.html`、`agent-driver.js` 在私人 repo `jay77jay/shipment`（註解不可寫真實收件人個資）；`xintea_stage2.py` 只在公司電腦，雲端 session 改不到也測不到。`tests/` 裡的測試大多要傳這些資料夾（或 B2B 資料夾）的路徑才跑得起來。
 - 公司電腦的程式改完要：shipment.html 分頁重新整理、b2b-worker 重新啟動。
 - PR 一律用 merge commit 合併；沒有 CI，合併後看 Pages 有沒有更新到新版本字串。
 
