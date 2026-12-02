@@ -129,7 +129,7 @@ tr.det td{background:#fbfbfc;font-size:13px;color:#444}
    心茶B2B 生產回報  xintea-b2b.html
    ★★★ 可調整設定 ★★★
    ========================================================= */
-const APP_VERSION = 'v2026-12-02-1';
+const APP_VERSION = 'v2026-12-02-2';
 const COL_PO = 'xintea_b2b_po';                        // ★★★ Firestore 集合
 const BOX_TYPES = [                                    // ★★★ 箱型按鈕（順序即畫面順序）
   // 2026-11-24 Jay：只放包材。黑貓、LALA 是物流（配送單已有資料），算進來會虛增訂單處理費 → 拿掉；包材加 B01。
@@ -413,6 +413,13 @@ const JOB_SHOWN = {
   scanNew: ['created','shipPrinted','shipStill','createdMissing','backfilled','gone','eipMissing','errors','planned','plannedData','printedNotIn','changed','later','skipped']
 };
 const RESULT_NAMES = {removed:'已移除不屬於這批的配送單', still:'還是找不到／沒有變動', errors:'錯誤', warnings:'提醒', created:'已建立', sgGone:'⛔ SG 採購單已被刪除（卡片已鎖住，請點開決定要不要保留）'};
+/** 規格 19-4：預覽「確認建立」要送哪些生產單。ok＝可建立的（排除試抓、SG 找不到品項）；
+ *  之前刪除過（voidedBefore）的只有在 checked（ok 裡的索引）裡才送出。純函式（有 Node 測試） */
+function applyPick(plannedData, checked){
+  const ok = (plannedData || []).filter(p => !p.trial && !(p.noItem || []).length);
+  const pick = ok.filter((p, i) => !(p.voidedBefore || []).length || (checked || []).includes(i));
+  return {ok, pick, prodNos: pick.flatMap(p => p.prodNos), missing: pick.filter(p => (p.missing || []).length).length};
+}
 function otherResults(j, list){
   const r = j.result || {}, shown = JOB_SHOWN[j.type] || [];
   return Object.keys(r).filter(k => !shown.includes(k) && Array.isArray(r[k]) && r[k].length && r[k].every(x => typeof x === 'string'))
@@ -443,14 +450,27 @@ function watchJob(id){
         ${list('預計建立的 SG 採購單', r.planned, 'ok')}${list('缺生產單或託運單（一樣會建立，卡片標示缺什麼）', (r.plannedData||[]).filter(p => (p.missing||[]).length).map(p => p.prodNos.map(stripNo).join('、') + '　缺' + p.missing.map(k => DOC_NAMES[k] || k).join('、')), 'warn')}${list('EIP 還查不到的生產單', r.eipMissing, 'warn')}
         ${list('已列印但系統沒有（可能是同仁手動建的）', r.printedNotIn, 'warn')}${list('系統內生產單有異動', r.changed, 'warn')}
         ${list('還沒到開單時間（最早到貨日在截止日之後）', r.later, 'warn')}${list('其他', r.skipped, 'warn')}${list('錯誤', r.errors, 'err')}
-        ${(() => { const ok = (r.plannedData||[]).filter(p => !p.trial && !(p.noItem||[]).length); const mc = ok.filter(p => (p.missing||[]).length).length; return ok.length ? `<button class="btn" id="jbApply" data-n="${ok.flatMap(p => p.prodNos).join(',')}">✅ 確認建立 ${ok.length} 張（建 SG 採購單、列印、回填列印日期到 B2B進度管理表${mc ? `；其中 ${mc} 張缺單據，一樣建立` : ''}）</button><div class="mut" id="jbApplyHint"></div>` : ''; })()}` : ''}
+        ${(() => { const a = applyPick(r.plannedData, []); if (!a.ok.length) return '';
+          // 規格 19-4：之前「不保留」的生產單又出現 → 預設不勾，確定心茶要做才勾
+          const vb = a.ok.map((p, i) => ({p, i})).filter(x => (x.p.voidedBefore||[]).length);
+          return `${vb.length ? `<div class="msg warn"><b>⚠ 之前刪除過（${vb.length}）：預設不建立，確定心茶這次真的要做才勾選</b>${vb.map(x => `<label style="display:flex;gap:6px;align-items:flex-start;margin-top:6px;white-space:normal"><input type="checkbox" class="vbChk" data-i="${x.i}" style="width:auto;margin-top:3px"><span>${esc(x.p.customer || '')}　${esc(x.p.prodNos.map(stripNo).join('、'))}<br><span class="mut">${esc(x.p.voidedBefore.join('；'))}</span></span></label>`).join('')}</div>` : ''}<button class="btn" id="jbApply"></button><div class="mut" id="jbApplyHint"></div>`; })()}` : ''}
       ${j.status === 'done' ? otherResults(j, list) : ''}
       ${j.error ? `<div class="msg err">${esc(j.error)}</div>` : ''}
       <details ${j.status === 'done' ? '' : 'open'}><summary class="mut">執行紀錄</summary><pre style="white-space:pre-wrap;font-size:12px;margin:6px 0 0">${esc((j.log||[]).join('\n'))}</pre></details></div>`;
     const ap = $('jbApply');
+    const apDraw = () => {
+      const a = applyPick(r.plannedData, [...el.querySelectorAll('.vbChk:checked')].map(c => +c.dataset.i));
+      ap.dataset.n = a.prodNos.join(','); delete ap.dataset.armed; $('jbApplyHint').textContent = '';
+      ap.disabled = !a.pick.length;
+      ap.textContent = a.pick.length ? `✅ 確認建立 ${a.pick.length} 張（建 SG 採購單、列印、回填列印日期到 B2B進度管理表${a.missing ? `；其中 ${a.missing} 張缺單據，一樣建立` : ''}）`
+        : '沒有要建立的單（之前刪除過的要勾選才會建立）';
+    };
+    if (ap){ apDraw(); el.querySelectorAll('.vbChk').forEach(c => c.onchange = apDraw); }
     if (ap) ap.onclick = () => {
+      if (!ap.dataset.n) return;
       if (!ap.dataset.armed){ ap.dataset.armed = 1; ap.textContent = '再按一次確認（會真的在 SG 建單並送印）'; $('jbApplyHint').textContent = '生產單：' + ap.dataset.n.split(',').join('、'); return; }
-      ap.disabled = true; startJob('scanNew', {apply:true, approve: ap.dataset.n.split(','), fromJob: id, arriveTo: j.arriveTo || r.arriveTo || null});
+      ap.disabled = true; el.querySelectorAll('.vbChk').forEach(c => c.disabled = true);
+      startJob('scanNew', {apply:true, approve: ap.dataset.n.split(','), fromJob: id, arriveTo: j.arriveTo || r.arriveTo || null});
     };
     const cb = $('jbCancel');
     if (cb) cb.onclick = async () => {
