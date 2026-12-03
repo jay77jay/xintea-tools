@@ -41,6 +41,16 @@ if (W && typeof W.prodRefresh === 'function') {
   ok(/用料/.test(mt) && /YY1/.test(mt) && /YY3/.test(mt), '用料換了 → 紅條列出換掉／新增的料號', mt);
   ok(m.src[0].mat.YY3 === 100 && m.src[0].mat.YY1 === undefined, '用料 → 卡片改用新生產單');
   ok(/客製改料/.test(m.src[0].matNote), '客製料件說明 → 卡片更新');
+  // 2026-12-03 試跑：客製料件紅條把整串說明（含品名）都列進去，最長 478 字 → 只列說明有變的料號
+  const longName = '《可單出貨小商品》七見櫻堂聯名_阿薩姆果醬曲奇_透明款_米色_紅色果醬_單入裝(含單入軟包)';
+  const pn = P({ src: [Object.assign({}, P().src[0], { matNote: `刪除料件：YY1 ${longName}；手動新增：YY2 ${longName}` })] });
+  const dn = D({ mats: [{ note: '刪除料件', sku: 'YY1', name: longName, per: 0, total: 0 }, { note: '手動新增', sku: 'YY2', name: longName, per: 2, total: 200 },
+    { note: '手動增加，新增料件 0>1', sku: 'YY9', name: longName, per: 1, total: 100 }] });
+  const na = W.prodRefresh(pn, NO, dn, '2026-12-03').alerts.map((a) => a.text).filter((t) => /客製料件/.test(t));
+  ok(na.length === 1 && /YY9/.test(na[0]) && !/YY1|YY2/.test(na[0]), '客製料件紅條只列說明有變的料號', na.join(' / '));
+  ok(na.every((t) => t.length <= 120 && !t.includes('阿薩姆')), '客製料件紅條不含品名、120 字內', na.map((t) => t.length).join(','));
+  const same2 = W.prodRefresh(pn, NO, D({ mats: dn.mats.slice(0, 2) }), '2026-12-03').alerts.filter((a) => /客製料件/.test(a.text));
+  ok(same2.length === 0, '說明一樣（只是品名或順序不同）→ 不亮客製料件紅條');
 
   const g = W.prodRefresh(P(), NO, D({ items: [{ type: '客製禮盒', sku: 'AA00999', name: '別的', qty: 100, spec: '' }, { type: '標準禮盒', sku: 'AA00888', name: '另一個', qty: 5, spec: '' }] }), '2026-12-03');
   ok(g.alerts.some((a) => /找不到 AA00244/.test(a.text)), '生產單裡沒有卡片的料號 → 紅條');

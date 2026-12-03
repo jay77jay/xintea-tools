@@ -134,7 +134,7 @@ body:has(#staleBar:not(.hidden)){padding-bottom:110px}
    心茶B2B 生產回報  xintea-b2b.html
    ★★★ 可調整設定 ★★★
    ========================================================= */
-const APP_VERSION = 'v2026-12-02-4';
+const APP_VERSION = 'v2026-12-03-1';
 const COL_PO = 'xintea_b2b_po';                        // ★★★ Firestore 集合
 const BOX_TYPES = [                                    // ★★★ 箱型按鈕（順序即畫面順序）
   // 2026-11-24 Jay：只放包材。黑貓、LALA 是物流（配送單已有資料），算進來會虛增訂單處理費 → 拿掉；包材加 B01。
@@ -492,9 +492,9 @@ function watchJob(id){
       ${j.type === 'scanNew' && j.status === 'done' && j.apply ? `<div class="msg ok">正式執行完成。</div>
         ${list('已建立並送印', r.created, 'ok')}${list('配送單已列印', r.shipPrinted, 'ok')}${list('配送單還找不到（卡片會標示「配送單尚未列印」）', r.shipStill, 'warn')}${list('已建立但缺單據（卡片會標示，之後可再搜尋下載）', r.createdMissing, 'warn')}${list('已回填 B2B進度管理表', r.backfilled, 'ok')}
         ${list('已不是待開單、跳過', r.gone, 'warn')}${list('EIP 還查不到的生產單', r.eipMissing, 'warn')}${list('錯誤', r.errors, 'err')}` : ''}
-      ${j.type === 'scanNew' && j.status === 'done' && !j.apply ? `<div class="msg ok">預覽完成（還沒有建單、列印或回填）。</div>
+      ${j.type === 'scanNew' && j.status === 'done' && !j.apply ? `<div class="msg ok">預覽完成（還沒有建單或回填；列印後有異動的生產單會重抓並重印，見「生產單列印後有異動」）。</div>
         ${list('預計建立的 SG 採購單', r.planned, 'ok')}${list('缺生產單或託運單（一樣會建立，卡片標示缺什麼）', (r.plannedData||[]).filter(p => (p.missing||[]).length).map(p => p.prodNos.map(stripNo).join('、') + '　缺' + p.missing.map(k => DOC_NAMES[k] || k).join('、')), 'warn')}${list('EIP 還查不到的生產單', r.eipMissing, 'warn')}
-        ${list('已列印但系統沒有（可能是同仁手動建的）', r.printedNotIn, 'warn')}${list('系統內生產單有異動', r.changed, 'warn')}
+        ${list('已列印但系統沒有（可能是同仁手動建的）', r.printedNotIn, 'warn')}${list('生產單列印後有異動（已重抓、更新卡片）', r.changed, 'warn')}
         ${list('還沒到開單時間（最早到貨日在截止日之後）', r.later, 'warn')}${list('其他', r.skipped, 'warn')}${list('錯誤', r.errors, 'err')}
         ${(() => { const a = applyPick(r.plannedData, []); if (!a.ok.length) return '';
           // 規格 19-4：之前「不保留」的生產單又出現 → 預設不勾，確定心茶要做才勾
