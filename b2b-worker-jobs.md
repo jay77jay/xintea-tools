@@ -950,3 +950,24 @@ Jay：希望一鍵把「心茶 B2C 已經完全入庫」的採購單標示完成
 - 已寫進那 6 張卡片的長紅條，就地改成短版（只改還沒按確認的）。
 - 網頁：預覽完成的提示改成「還沒有建單或回填；列印後有異動的生產單會重抓並重印」，結果標題改成「生產單列印後有異動（已重抓、更新卡片）」。
 - 測試：`tests/test-b2b-prod-refresh.js` 27 項（新加 3 項改前失敗 2 項）。
+## 23. 第 2 段同一批重跑多一份可出貨訂單；SG 新品檔手上庫存填 0（Jay 2026-12-04 實測，b2c-ship-2026-12-04-1）
+
+### 23-1 重跑多一份可出貨訂單
+- 發生什麼事：心茶漏給託運單 PDF，第 2 段停在「比對結果需要 Jay 確認」；補 PDF 後再按第 2 段（同一批，SG出 沿用上一批結果、不重傳），拆檔又產生一份 `MMDD可出貨訂單-3`，內容跟 -2 一樣。
+- 根本原因：`xintea_sg_split.run()` 的可出貨檔名是「同名最大序號＋1」（`next_seq`），不看批次；無庫存檔用批次號命名，重跑會蓋同一份，所以無庫存資料夾沒有重複。
+- 修法：
+  - b2c-ship：拆完把這批的可出貨檔名記在 `sg_uploads.json` 的 `shippable[批次]`（`rememberShippable`）；SG出 全部是沿用上一批（`reused`）且那個檔還在 → split 帶 `--reuse-shippable 檔名`（`splitArgs`）。執行紀錄寫「同一批重跑：可出貨訂單沿用／覆蓋 …」。
+  - xintea_stage2.py split 多 `--reuse-shippable`；xintea_sg_split.run() 多 `reuse_shippable`：沿用那個檔的序號、蓋掉；單數變了檔名不同 → 刪掉舊檔，同一批只留一份。記住的檔不在、或新的一批 → 照舊用下一個序號。
+  - 修之前的批次沒有 `shippable` 紀錄 → 照舊多一份（只影響修好當天以前的資料夾）。
+- 測試 `tests/test-split-rerun.js`（A 真的跑 xintea_stage2.py split；B rememberShippable／splitArgs）：舊版 4/6 紅燈 → 12/12。舊測試 test-ship-parent 9/9、test-nostock-move 15/15、test-sg-wait 7/7、test-shipdate 19/19、test-rethrow 23/23、test-b2c-lock、test-hct-batch 8/8 全過；test-ocr-progress 14/15、test-ocr-early 22/23 各 1 項失敗（`rememberVendor is not defined`，舊版 b2c-ship 一樣失敗，跟這次無關，是 shipment.html 測試環境的問題）。
+- 備份：`xintea_stage2.py.bak_2026-12-04`、`xintea_sg_split.py.bak_2026-12-04`（不在 git）。
+- 上線：b2b-worker 重新啟動。
+- 還沒驗證：真的補 PDF 後重跑第 2 段。
+
+### 23-2 補 PDF 後重跑第 2 段的行為（2026-12-04 對照程式確認）
+- SG 入庫再檢查一次；SG出 不重傳（沿用上一批）；拆檔同一批（23-1 後不再多一份）；託運單重掃資料夾全部 PDF；shipment 用雜湊跳過已 OCR 的檔，只解析新補的。
+- 網頁的「送印」「確認出貨」只涵蓋自動比對到的單（`match.checkedOrders`）；在 shipment.html 人工比對的單，要在 shipment.html 自己產生列印檔、列印、確認出貨。
+- 待查：2026-12-04 第 2 批有 5 張新竹託運單已上傳卻比對不到，Jay 人工比對完成，原因之後再查。
+
+### 23-3 SG 創建新品檔手上庫存填 0（b2c-start，commit d0f83b9）
+- 第 8 節產生的 `心茶MMDD-SG創建新品-HHMMSS.xlsx` 原本把「手上庫存」清空，SG 批量創建要求這欄有值 → 失敗（AA00392）。改成一律填 0；備註、貨架照舊留空。
