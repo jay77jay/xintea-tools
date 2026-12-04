@@ -128,7 +128,7 @@ const firebaseConfig = {
   messagingSenderId: "175590672953",
   appId: "1:175590672953:web:6304ddce7b45b191529be8"
 };
-const VERSION = 'xintea-ship-2026-11-26-1';
+const VERSION = 'xintea-ship-2026-12-04-1';
 firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth(), db = firebase.firestore();
 const COL = 'xintea_b2b_jobs';
@@ -364,8 +364,9 @@ window.ocrAgain = async (id) => {
   if (!confirm(`再抓 Drive＋先 OCR：心茶${r.mmdd || j.mmdd}${j.label ? '（' + j.label + '）' : ''}？\n\n會重抓 Drive 今天的 PDF 到這個資料夾、裁切託運單，再用 shipment.html 解析。已經解析過的 PDF 會自動跳過。\n旺季可能要跑幾十分鐘，這段期間其他工作要排隊。`)) return;
   try { await addJob({ type: 'b2cOcr', parent: id, drive: true, mmdd: r.mmdd || j.mmdd }); sentNotice('✅ 已送出「再抓 Drive＋先 OCR」，進度看下面最上面那張卡片'); } catch (e) { alert('送出失敗：' + e.message); }
 };
-window.doPrint = async (id) => {
-  if (!confirm('送印這次的所有列印檔？\n\n有黑貓託運單的話，請先在 MPC5502 手送台放厚紙。')) return;
+window.doPrint = async (id, retry) => {
+  // 2026-12-04：上次送印有檔失敗 → 再按只補印失敗的（工作程式 b2c-ship-2026-12-04-2 起）
+  if (!confirm(retry ? '補印上次失敗的檔？\n\n已經印好的不會重印。' : '送印這次的所有列印檔？\n\n有黑貓託運單的話，請先在 MPC5502 手送台放厚紙。')) return;
   try { await addJob({ type: 'b2cPrint', parent: id }); } catch (e) { alert('送出失敗：' + e.message); }
 };
 window.doConfirm = async (id, n) => {
@@ -501,7 +502,7 @@ function renderShip(j) {
     h += `<h3>列印</h3><table>${r.printPlan.map((p) => `<tr><td>${esc(p.name)}</td><td>${esc(p.error || p.printer)}${p.note ? '<br><span class="sub">' + esc(p.note) + '</span>' : ''}</td></tr>`).join('')}</table>`;
     const printed = printJob && printJob.status === 'done';
     h += `<div class="row" style="margin-top:10px">
-      <button onclick="doPrint('${j.id}')" ${!can('print') || j.status !== 'done' || (printJob && printJob.status !== 'error') ? 'disabled' : ''}>🖨 送印</button>
+      <button onclick="doPrint('${j.id}', ${printJob && printJob.status === 'error' ? 'true' : 'false'})" ${!can('print') || j.status !== 'done' || (printJob && printJob.status !== 'error') ? 'disabled' : ''}>${printJob && printJob.status === 'error' ? '🖨 補印失敗的檔' : '🖨 送印'}</button>
       ${printJob ? statusPill(printJob) : ''}
       <button class="green" onclick="doConfirm('${j.id}', ${s && s.match ? s.match.checked : 0})" ${!can('confirmShip') || !printed || (confJob && confJob.status !== 'error') ? 'disabled' : ''}>✅ 確認出貨</button>
       ${confJob ? statusPill(confJob) : ''}</div>`;
