@@ -5,6 +5,7 @@
 | 分頁 | 單獨網址 | 用途 |
 |---|---|---|
 | 🚚 B2C 出貨 | xintea-ship.html | ① 出貨開始、② 第 2 段、送印、確認出貨、關卡權限設定 |
+| 🔍 出貨比對 | http://localhost:8080/shipment.html | 公司電腦本機的 shipment.html（要先開 start-shipment.bat；手機、別台電腦打不開；第一次在分頁裡要再登入一次 Google） |
 | 📦 B2B 生產回報 | xintea-b2b.html | 同仁回報、用料、月底清單、搜尋新訂單、掃描 SG 接收 |
 | 🎁 禮盒・用料 | xintea-giftbox.html | 每日禮盒增加數、SG 採購單匯出、用料統計 |
 
