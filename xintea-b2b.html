@@ -134,7 +134,7 @@ body:has(#staleBar:not(.hidden)){padding-bottom:110px}
    心茶B2B 生產回報  xintea-b2b.html
    ★★★ 可調整設定 ★★★
    ========================================================= */
-const APP_VERSION = 'v2026-12-03-1';
+const APP_VERSION = 'v2026-12-08-1';
 const COL_PO = 'xintea_b2b_po';                        // ★★★ Firestore 集合
 const BOX_TYPES = [                                    // ★★★ 箱型按鈕（順序即畫面順序）
   // 2026-11-24 Jay：只放包材。黑貓、LALA 是物流（配送單已有資料），算進來會虛增訂單處理費 → 拿掉；包材加 B01。
@@ -983,9 +983,12 @@ function monthData(ym){
     src.filter(s => s.billedManual).forEach(s => billedQty[s.sku] = (billedQty[s.sku]||0) + num(s.qty));
     const allBilled = src.length && src.every(s => s.billedManual);
     if (allBilled){ skipped.push(p.po); continue; }
+    // 生產單號：同料號、沒有手動入帳的生產單；沒有生產單明細就用採購單的生產單號
+    const prodOf = sku => { const m = src.length ? src.filter(s => s.sku === sku && !s.billedManual).map(s => stripNo(s.prodNo)) : (p.prodNos || []).map(stripNo);
+      return [...new Set(m.filter(Boolean))].join('、'); };
     for (const l of p.done.lines || []){
       const q = Math.max(0, num(l.qty) - (billedQty[l.sku] || 0));
-      if (q > 0) sysRows.push({sku:l.sku, name:l.name || (p.lines||[]).find(x => x.sku === l.sku)?.name || '', qty:q, po:p.po, date:p.done.date});
+      if (q > 0) sysRows.push({sku:l.sku, name:l.name || (p.lines||[]).find(x => x.sku === l.sku)?.name || '', qty:q, prod:prodOf(l.sku), po:p.po, date:p.done.date});
     }
     const t = boxTotals(p.done.boxes);
     erpRows.push({date:p.done.date, no:erpNo(p), po:p.po, customer:p.customer||'', handling:t.handling, cartons:t.cartons, boxes:p.done.boxes||{}, note:p.done.note||'', partial: Object.keys(billedQty).length > 0});
@@ -1009,8 +1012,8 @@ function renderMonth(){
       ${r.skipped.length ? `<div class="msg">已入前月帳、本月不列入：${r.skipped.join('、')}</div>` : ''}
       <p>本月完成 <b>${r.done.length - r.skipped.length}</b> 張採購單，<b>${r.sysRows.reduce((s,x) => s + x.qty, 0)}</b> 盒；訂單處理費 <b>${r.tot.handling}</b> 件；紙箱 ${Object.entries(r.tot.cartons).map(([k,v]) => k + ' ' + v).join('、') || '無'}。</p>
       <h3>① 系統輸出要加的列（貼到「系統輸出」最下面）</h3>
-      <div class="scroll"><table><tr><th>編號</th><th>品名</th><th class="n">出庫數量</th><th>採購單</th><th>完成日</th></tr>
-      ${r.sysRows.map(x => `<tr><td>${esc(x.sku)}</td><td>${esc(x.name)}</td><td class="n">${x.qty}</td><td>${esc(x.po)}</td><td>${esc(x.date)}</td></tr>`).join('') || '<tr><td colspan="5" class="mut">沒有資料</td></tr>'}
+      <div class="scroll"><table><tr><th>編號</th><th>品名</th><th class="n">出庫數量</th><th>生產單</th><th>採購單</th><th>完成日</th></tr>
+      ${r.sysRows.map(x => `<tr><td>${esc(x.sku)}</td><td>${esc(x.name)}</td><td class="n">${x.qty}</td><td>${esc(x.prod)}</td><td>${esc(x.po)}</td><td>${esc(x.date)}</td></tr>`).join('') || '<tr><td colspan="6" class="mut">沒有資料</td></tr>'}
       </table></div>
       <h3>② ERP 工序登記（訂單處理費／紙箱）</h3>
       <div class="scroll"><table><tr><th>完成日（製作完成）</th><th>單號</th><th>客戶</th><th class="n">訂單處理費</th>${CARTON_KEYS.map(k => `<th class="n">${k}紙箱</th>`).join('')}<th>箱型明細</th><th>採購單</th></tr>
@@ -1025,7 +1028,7 @@ function renderMonth(){
   $('mXlsx').onclick = () => {
     const ym = $('mYm').value; const r = monthData(ym);
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['編號','品名','出庫數量','採購單','完成日'], ...r.sysRows.map(x => [x.sku, x.name, x.qty, x.po, x.date])]), '系統輸出加列');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['編號','品名','出庫數量','生產單','採購單','完成日'], ...r.sysRows.map(x => [x.sku, x.name, x.qty, x.prod, x.po, x.date])]), '系統輸出加列');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['完成日','單號','客戶','訂單處理費', ...CARTON_KEYS.map(k => k + '紙箱'),'箱型明細','採購單','備註'],
       ...r.erpRows.map(x => [x.date, x.no, x.customer, x.handling, ...CARTON_KEYS.map(k => x.cartons[k] || ''), Object.entries(x.boxes).map(([k,v]) => k + ' ' + v).join('、'), x.po, x.note]),
       ['合計','','', r.tot.handling, ...CARTON_KEYS.map(k => r.tot.cartons[k] || '')]]), 'ERP工序登記');
