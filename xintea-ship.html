@@ -128,7 +128,7 @@ const firebaseConfig = {
   messagingSenderId: "175590672953",
   appId: "1:175590672953:web:6304ddce7b45b191529be8"
 };
-const VERSION = 'xintea-ship-2026-12-04-1';
+const VERSION = 'xintea-ship-2026-12-09-1';
 firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth(), db = firebase.firestore();
 const COL = 'xintea_b2b_jobs';
@@ -361,7 +361,7 @@ window.rerunHct = async (id, onlyLabels) => {
 // 規格 14-3 ④：心茶補給 PDF 時，重抓 Drive 今天的 PDF 再先 OCR（第 1 段跑完會自動排一次，不用 Drive 重抓）
 window.ocrAgain = async (id) => {
   const j = lastJobs.find((x) => x.id === id) || {}; const r = j.result || {};
-  if (!confirm(`再抓 Drive＋先 OCR：心茶${r.mmdd || j.mmdd}${j.label ? '（' + j.label + '）' : ''}？\n\n會重抓 Drive 今天的 PDF 到這個資料夾、裁切託運單，再用 shipment.html 解析。已經解析過的 PDF 會自動跳過。\n旺季可能要跑幾十分鐘，這段期間其他工作要排隊。`)) return;
+  if (!confirm(`再抓 Drive＋先 OCR：心茶${r.mmdd || j.mmdd}${j.label ? '（' + j.label + '）' : ''}？\n\n會重抓 Drive 今天的 PDF 到這個資料夾，並重抓 BPM 總表（補的 PDF 可能是新訂單，早上的總表裡沒有），裁切託運單，再用 shipment.html 上傳新總表＋解析。已經解析過的 PDF 會自動跳過。\n旺季可能要跑幾十分鐘，這段期間其他工作要排隊。`)) return;
   try { await addJob({ type: 'b2cOcr', parent: id, drive: true, mmdd: r.mmdd || j.mmdd }); sentNotice('✅ 已送出「再抓 Drive＋先 OCR」，進度看下面最上面那張卡片'); } catch (e) { alert('送出失敗：' + e.message); }
 };
 window.doPrint = async (id, retry) => {
@@ -451,7 +451,7 @@ function renderStart(j) {
     const last = ocrs[ocrs.length - 1], busy = ocrs.some((k) => k.status === 'queued' || k.status === 'running');
     const lr = last ? (last.result || last.partial || {}) : {};
     if (last) h += `<div class="sub" style="margin-top:8px">${busy ? '⏳ 先 OCR 排隊／執行中（看「先 OCR」卡片）' : last.status === 'done' ? (lr.ocr ? `✅ 先 OCR：認出 ${lr.ocr.matched} 張、要人工 ${lr.ocr.manual} 張${lr.ocr.dup ? `（${lr.ocr.dup} 個檔之前解析過）` : ''}` : '✅ 先 OCR：' + esc(lr.step || '完成')) : '⚠ 先 OCR 沒完成：' + esc(last.error || last.status) + '（第 2 段照舊會解析）'}</div>`;
-    h += `<div class="row" style="margin-top:8px"><button class="sec" onclick="ocrAgain('${j.id}')" ${busy || !can('start1') ? 'disabled' : ''}>🔍 再抓 Drive＋先 OCR</button><span class="sub">心茶又補給 PDF 時用；已解析過的會跳過</span></div>`;
+    h += `<div class="row" style="margin-top:8px"><button class="sec" onclick="ocrAgain('${j.id}')" ${busy || !can('start1') ? 'disabled' : ''}>🔍 再抓 Drive＋先 OCR</button><span class="sub">心茶又補給 PDF 時用；會一起重抓總表，已解析過的 PDF 會跳過</span></div>`;
   }
   if (j.giftboxShot) h += `<h3>禮盒增加數（長按存圖，貼到 DC）</h3><img class="shot" src="${esc(j.giftboxShot)}">`;
   const logs = j.log || [];
