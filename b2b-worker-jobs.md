@@ -752,6 +752,14 @@ Jay 2026-11-24 選：**另外排一個工作**（不放在第 1 段裡，第 1 �
 - 上線：工作程式重新啟動、shipment.html 分頁重新整理；網頁（按鈕、先 OCR 卡片）要合併到 main 才會上 GitHub Pages（沒合併前，自動排的先 OCR 照樣會跑，只是手機上看不到卡片）。
 - 還沒驗證：真的第 1 段結束自動排、shipment 只解析不比對、第 2 段真的跳過已解析的 PDF。
 
+### 14-3 ④ 補充：「再抓 Drive＋先 OCR」也重抓總表（2026-12-09，b2c-start-2026-12-09-1、b2c-ship-2026-12-09-1、b2b-worker-2026-12-09-2、網頁 xintea-ship-2026-12-09-1）
+- 問題：心茶後來補的 PDF 常是新訂單。按「再抓 Drive＋先 OCR」只重抓 PDF，上傳的還是早上那份總表 → 新訂單不在總表、託運單掉進待人工比對，看了也找不到訂單；Jay 到 BPM 手動下載新總表、上傳 shipment ① 才配上。重按「出貨開始」（第二次通知）本來就會重抓總表，沒有這個問題。
+- 改法：`b2cOcr` 在 drive:true 時，Drive 之後呼叫 `W.fetchMaster`（b2c-start 新函式，條件跟第 1 段一樣：全部狀態含結案、不設日期、少於 3000 列就停），存進該資料夾，另存一份到每日下載總表（檔名後面加「時段補抓」）。`xintea_stage2.py pdfs` 取最新一份總表，shipment 先上傳新總表再解析。
+  - 重抓失敗只寫警告、沿用舊總表照常 OCR（跟以前一樣），警告裡寫補救方式。
+  - 第 1 段結束自動排的先 OCR（auto）不重抓（總表剛下載）。
+- 測試 `tests/test-ocr-master.js`（順序 Drive → 總表、資料夾與時段、失敗照常跑、自動先 OCR 不抓、檔名與另存、列數太少就停）：舊版紅燈 → 12/12。`test-ocr-early.js`、`test-ocr-progress.js` 各 1 項（shipment.html 測試環境 `rememberVendor is not defined`）改之前就失敗，跟這次無關；`test-ship-parent`、`test-print-retry`、`test-ship-web` 全過。
+- 還沒驗證：真的 BPM 下載（工作程式的 BPM 登入狀態）；新總表上傳後，已經在待人工比對池、而且 PDF 已解析過（雜湊跳過）的那張會不會自動配上——Jay 手動上傳時有配上，照理一樣。
+
 ## 15. 無庫存舊單搬到「已重傳」被鎖住（Jay 2026-11-24 14:29 實測，b2c-ship-2026-11-24-4 → 2026-11-24-5）
 
 - 現象：第 2 段「只重傳無庫存」報 `EBUSY: resource busy or locked, rename '…\無庫存訂單 心茶1124-1單.xlsx' -> '…\已重傳\…'`。
