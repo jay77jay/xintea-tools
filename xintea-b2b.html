@@ -44,6 +44,7 @@ button.btn:disabled{opacity:.5}
 .tag.wait{background:var(--warn);color:#8a5a00}
 .tag.cus{background:var(--org);color:#fff}
 .tag.billed{background:#e3e8f5;color:#3a4f8a}
+.tag.mat{background:#fff3e0;color:#e65100;font-weight:700}
 .po-item .in.bbf{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:flex-start}
 .po-item .incol{flex:1 1 300px;min-width:0}
 .bb{display:flex;flex-wrap:wrap;gap:8px;flex:0 1 auto}
@@ -146,7 +147,7 @@ body:has(#staleBar:not(.hidden)){padding-bottom:110px}
    心茶B2B 生產回報  xintea-b2b.html
    ★★★ 可調整設定 ★★★
    ========================================================= */
-const APP_VERSION = 'v2026-12-09-3';
+const APP_VERSION = 'v2026-12-09-4';
 const COL_PO = 'xintea_b2b_po';                        // ★★★ Firestore 集合
 const BOX_TYPES = [                                    // ★★★ 箱型按鈕（順序即畫面順序）
   // 2026-11-24 Jay：只放包材。黑貓、LALA 是物流（配送單已有資料），算進來會虛增訂單處理費 → 拿掉；包材加 B01。
@@ -301,6 +302,8 @@ function meta(p){
 }
 /** 分批回報：reports 為每一批 {date, lines, boxes, note, by, at}；舊資料只有 done 時視為一批 */
 const repsOf = p => p.reports || (p.done ? [p.done] : []);
+/** 規格 27：最後一個「待補料」批次之後還沒有「補料完成」批次 → 回傳缺的料（例如 提袋、小卡）；沒有則空字串 */
+const pendingMat = reps => { let w = ''; (reps || []).forEach(r => { if (r.matDone) w = ''; if (r.waitMat) w = String(r.waitMat); }); return w; };
 function progress(p){
   const ord = {}, rep = {}, sg = p.sgRecv || {};
   (p.lines||[]).forEach(l => ord[l.sku] = num(l.qty));
@@ -315,7 +318,8 @@ function rollup(p, reps, forceDone){
   const sum = {}, boxes = {};
   reps.forEach(r => { (r.lines||[]).forEach(l => sum[l.sku] = (sum[l.sku]||0) + num(l.qty)); Object.entries(r.boxes||{}).forEach(([k,v]) => boxes[k] = (boxes[k]||0) + num(v)); });
   const full = Object.keys(ord).every(k => (sum[k]||0) >= ord[k]);
-  if (!(full || forceDone) || !reps.length) return {status:'open', done:null};
+  const wm = pendingMat(reps);
+  if (!(full || forceDone) || !reps.length || wm) return {status:'open', done:null, waitMat: wm};   // 規格 27：待補料先不結案（不入帳、工作程式不鎖單）
   const last = reps.map(r => r.date).sort().pop();
   return {status:'done', done:{date:last, lines:(p.lines||[]).map(l => ({sku:l.sku, name:l.name||'', qty:sum[l.sku]||0})), boxes,
     handling: boxTotals(boxes).handling, note: reps.map(r => r.note).filter(Boolean).join('；'), batches: reps.length, by: reps[reps.length-1].by, at: new Date().toISOString()}};
@@ -638,7 +642,10 @@ function itemHtml({p, m}){
     <b>${esc(p.po)}</b><span class="tag miss">已鎖住</span><br><span>${esc(p.customer||'')}</span> · <span class="mut">生產單 ${esc((p.prodNos||[]).map(stripNo).join('、'))}　${(p.lines||[]).map(l => esc(l.sku) + '×' + l.qty).join('、')}</span></div></button>`;
   if (poBucket(p) === 'qty') return `<button class="po-item alert" data-po="${esc(p.po)}"><div class="alertbar">⛔ 生產單數量不符：${esc(qtyText(p))}　點開處理</div><div class="in">
     <b>${esc(p.po)}</b><span class="tag miss">已鎖住</span><br><span>${esc(p.customer||'')}</span> · <span class="mut">生產單 ${esc((p.prodNos||[]).map(stripNo).join('、'))}　${(p.lines||[]).map(l => esc(l.sku) + '×' + l.qty).join('、')}</span></div></button>`;
+  const wm = p.status !== 'done' ? pendingMat(repsOf(p)) : '';
   const st = p.status === 'done' ? `<span class="tag ok">已完成 ${esc(md(p.done?.date))}</span>`
+    : wm && pg.tRep >= pg.tOrd ? `<span class="tag mat">禮盒做完・待補料：${esc(wm)}</span>`
+    : wm ? `<span class="tag wait">進行中 ${pg.tRep}／${pg.tOrd}</span><span class="tag mat">待補料：${esc(wm)}</span>`
     : pg.tRep > 0 ? `<span class="tag wait">進行中 ${pg.tRep}／${pg.tOrd}</span>` : `<span class="tag wait">待回報</span>`;
   const sgWarn = p.status !== 'done' && pg.hasSg && pg.tSg > pg.tRep ? `<span class="tag" style="background:#fdecea;color:#c62828">SG 已接收 ${pg.tSg}，待補回報</span>`
     : sgPending(p, pg) ? `<span class="tag wait">SG 待接收 ${pg.tRep - pg.tSg}</span>` : '';
@@ -725,7 +732,7 @@ function formDirty(){
   const el = $('v-report');
   return [...el.querySelectorAll('.fQty')].some(i => i.value.trim() !== '')
     || [...el.querySelectorAll('.bx .v')].some(v => num(v.textContent) > 0)
-    || !!($('fNote') && $('fNote').value.trim()) || !!($('keepWhy') && $('keepWhy').value.trim()) || !!($('fForce') && $('fForce').checked);
+    || !!($('fNote') && $('fNote').value.trim()) || !!($('keepWhy') && $('keepWhy').value.trim()) || !!($('fForce') && $('fForce').checked) || !!($('fWait') && $('fWait').checked);
 }
 function prgHtml(pg, sku){
   const ord = pg.ord[sku] || 0, rep = pg.rep[sku] || 0;
@@ -899,6 +906,9 @@ function drawForm(p){
   const reps = repsOf(p);
   const pg = progress(p);
   const boxes = {};
+  // 規格 27：禮盒全部做完但待補料 → 表單只剩「補料完成」（填日期、箱數）
+  const wm = p.status !== 'done' ? pendingMat(reps) : '';
+  const matMode = !!wm && (Object.keys(pg.ord).every(k => (pg.rep[k]||0) >= pg.ord[k]) || !!p.forceDone);
   const srcHtml = s => {
     const mt = matOf(s);
     const base = BOM.boms[s.sku]?.items || {};
@@ -919,7 +929,7 @@ function drawForm(p){
   const stdSrc = srcOf(p).filter(s => !(s.custom || s.changeText));
   el.innerHTML = `<div class="card">
     <button class="btn gray" id="back" style="padding:6px 12px;font-size:13px">← 清單</button><span id="formPo" data-po="${esc(p.po)}"></span>
-    <h2 style="margin-top:10px">${esc(p.po)} ${m.custom ? '<span class="tag cus">客製</span>' : ''} ${p.status === 'done' ? '<span class="tag ok">已全部做完</span>' : pg.tRep ? `<span class="tag wait">進行中 ${pg.tRep}／${pg.tOrd}</span>` : ''}</h2>
+    <h2 style="margin-top:10px">${esc(p.po)} ${m.custom ? '<span class="tag cus">客製</span>' : ''} ${p.status === 'done' ? '<span class="tag ok">已全部做完</span>' : matMode ? `<span class="tag mat">禮盒做完・待補料：${esc(wm)}</span>` : pg.tRep ? `<span class="tag wait">進行中 ${pg.tRep}／${pg.tOrd}</span>` : ''}</h2>
     <div>${esc(p.customer||'')}</div>
     <div class="meta"><span>新增 <b>${esc(m.added||'—')}</b></span><span>最早到貨 <b>${esc(md(m.arrive)||'—')}</b></span><span>製作 ${esc(md(p.date))}</span></div>
     <h3 style="margin:12px 0 4px">賞味期限（蓋章用）</h3>${bbHtml(p)}
@@ -933,29 +943,33 @@ function drawForm(p){
     ${docLinks(p)}
     ${cusSrc.length ? `<div class="cusbox"><div class="t">★ 客製化／特殊注意事項</div>${cusSrc.map(srcHtml).join('')}</div>` : ''}
     ${stdSrc.length ? `<div class="card" style="background:#fafafa;margin:10px 0"><div class="mut" style="margin-bottom:4px">標準品</div>${stdSrc.map(srcHtml).join('')}</div>` : ''}
-    <h3>製作進度${p.status !== 'done' ? '　<span class="mut" style="font-weight:400">做好幾盒，就在「這次＋」填幾盒</span>' : ''}</h3>
+    <h3>製作進度${p.status !== 'done' && !matMode ? '　<span class="mut" style="font-weight:400">做好幾盒，就在「這次＋」填幾盒</span>' : ''}</h3>
     <div class="lines">${(p.lines||[]).map((l,i) => `<div class="ln"><div class="nm"><b>${esc(l.sku)}</b> <span class="mut">${esc(l.name||'')}</span>
       <div class="prg" data-sku="${esc(l.sku)}">${prgHtml(pg, l.sku)}</div></div>
-      ${p.status !== 'done' ? `<label class="add"><small>這次＋</small><input type="number" inputmode="numeric" min="0" data-i="${i}" class="fQty" placeholder="0"></label>` : ''}</div>`).join('')}</div>
+      ${p.status !== 'done' && !matMode ? `<label class="add"><small>這次＋</small><input type="number" inputmode="numeric" min="0" data-i="${i}" class="fQty" placeholder="0"></label>` : ''}</div>`).join('')}</div>
     ${sgPending(p, pg) ? `<div class="mut" style="margin-top:6px">SG 待接收 ${pg.tRep - pg.tSg} 盒（工作程式會自動補接收）</div>` : ''}
     <div id="liveNote"></div>
     ${reps.length ? `<h3>已回報的批次</h3>${reps.map((r,i) => `<div class="sum" style="display:flex;gap:8px;align-items:center"><div style="flex:1">
       第 ${i+1} 批　<b>${esc(r.date)}</b>　${(r.lines||[]).filter(l => num(l.qty)).map(l => esc(l.sku) + '×' + l.qty).join('、') || '—'}<br>
-      <span class="mut">${Object.entries(r.boxes||{}).map(([k,v]) => k + ' ' + v).join('、') || '未填箱數'}${r.note ? '　' + esc(r.note) : ''}　${esc(r.by||'')}</span></div>
+      <span class="mut">${Object.entries(r.boxes||{}).map(([k,v]) => k + ' ' + v).join('、') || '未填箱數'}${r.note ? '　' + esc(r.note) : ''}　${esc(r.by||'')}${r.waitMat ? `　<span class="tag mat">缺 ${esc(r.waitMat)}</span>` : ''}${r.matDone ? '　<span class="tag ok">補料完成</span>' : ''}</span></div>
       <button class="btn gray delrep" data-i="${i}" style="padding:6px 10px;font-size:13px">刪除</button></div>`).join('')}` : ''}
     ${p.status === 'done' ? `<div class="msg ok">這張已全部做完，${esc(p.done.date)} 入帳。若有追加或改錯，刪除批次後重新回報。</div>` : `
-    <h3>回報這一批</h3>
-    <p class="mut" style="margin:-4px 0 6px;color:#c62828">完成日期請填實際做完的日期。整張全部做完後，依最後一批的完成日入帳。</p>
+    ${matMode ? `<div class="msg warn">⏸ 禮盒已全部做完，在等「${esc(wm)}」。現在還不入帳、SG 不鎖單。\n料到齊、裝好箱後，在下面填完成日期和用了幾箱，按「補料完成，送出」。</div>
+    <h3>補料完成</h3>
+    <p class="mut" style="margin:-4px 0 6px;color:#c62828">日期請填補完料、裝好箱的那天，這張依這天入帳。</p>` : `<h3>回報這一批</h3>
+    <p class="mut" style="margin:-4px 0 6px;color:#c62828">完成日期請填實際做完的日期。整張全部做完後，依最後一批的完成日入帳。</p>`}
     <input type="date" id="fDate" value="${esc(today())}">
-    <h3>這批用了幾箱 <span class="mut">（還沒裝箱可以先不填，最後一批前要填）</span></h3>
+    <h3>${matMode ? '用了幾箱（所有批次合計至少 1）' : '這批用了幾箱 <span class="mut">（還沒裝箱可以先不填，最後一批前要填）</span>'}</h3>
     <div class="boxes">${BOX_TYPES.map(b => `<div class="bx" data-k="${b.k}"><div class="lb">${b.k}<small>${b.carton ? '紙箱' : '件數'}</small></div>
       <button data-d="-1">−</button><span class="v">0</span><button data-d="1">＋</button></div>`).join('')}</div>
     <div class="sum" id="sum"></div>
-    <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="fForce" style="width:auto"> 數量比採購單少，但這張已經全部做完（不會再做）</label>
+    ${matMode ? '' : `<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="fForce" style="width:auto"> 數量比採購單少，但這張已經全部做完（不會再做）</label>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="fWait" style="width:auto"> 禮盒做完了，但還缺料（例如提袋、小卡），箱數等補齊裝箱再填</label>
+    <input id="fWaitWhat" class="hidden" placeholder="缺什麼料，例如：提袋、小卡" style="margin-top:6px">`}
     <h3>備註（選填）</h3>
     <textarea id="fNote" rows="2" placeholder="例如：少做 2 盒、換素面提袋"></textarea>
     <div id="fMsg"></div>
-    <div class="bar"><button class="btn" id="fSubmit">送出這批回報</button></div>`}
+    <div class="bar"><button class="btn" id="fSubmit"${matMode ? ' data-mat="1"' : ''}>${matMode ? '補料完成，送出' : '送出這批回報'}</button></div>`}
   </div>`;
   $('back').onclick = renderList;
   const THICK = '託運單會印到 MPC5502_厚紙（手送台），請先在手送台放厚紙。';
@@ -979,6 +993,7 @@ function drawForm(p){
     openForm(p.po);
   });
   if (p.status === 'done') return;
+  if ($('fWait')) $('fWait').onchange = () => { $('fWaitWhat').classList.toggle('hidden', !$('fWait').checked); if ($('fWait').checked) $('fWaitWhat').focus(); };
   const drawBoxes = () => {
     el.querySelectorAll('.bx').forEach(x => { const v = num(boxes[x.dataset.k]); x.querySelector('.v').textContent = v; x.classList.toggle('has', v > 0); });
     const t = boxTotals(boxes);
@@ -990,19 +1005,23 @@ function drawForm(p){
   });
   drawBoxes();
   $('fSubmit').onclick = async () => {
-    const date = $('fDate').value, force = $('fForce').checked;
+    const matDone = !!$('fSubmit').dataset.mat;   // 規格 27：補料完成
+    const date = $('fDate').value, force = $('fForce') ? $('fForce').checked : !!(Store.cache[p.po] || p).forceDone;
+    const wait = !!($('fWait') && $('fWait').checked), waitWhat = $('fWaitWhat') ? $('fWaitWhat').value.trim() : '';
     const lines = [...el.querySelectorAll('.fQty')].map(inp => ({sku: p.lines[inp.dataset.i].sku, name: p.lines[inp.dataset.i].name || '', qty: inp.value.trim() === '' ? 0 : Number(inp.value)}));
     const t = boxTotals(boxes);
     const errs = [];
     if (!date) errs.push('請填完成日期。');
     if (lines.some(l => l.qty < 0 || !Number.isInteger(l.qty))) errs.push('數量要是 0 以上的整數。');
-    if (!lines.some(l => l.qty > 0) && !force) errs.push('請在「這次＋」填這批做好的盒數。');
+    if (wait && !waitWhat) errs.push('請填缺什麼料（例如：提袋、小卡）。');
+    if (!lines.some(l => l.qty > 0) && !force && !matDone) errs.push('請在「這次＋」填這批做好的盒數。');
     const cleanBoxes = Object.fromEntries(Object.entries(boxes).filter(([,v]) => num(v) > 0));
-    const rec = {date, lines, boxes: cleanBoxes, handling: t.handling, note: $('fNote').value.trim(), by: user ? (user.displayName || user.email) : '試用', at: new Date().toISOString()};
+    const rec = {date, lines, boxes: cleanBoxes, handling: t.handling, note: $('fNote').value.trim(), by: user ? (user.displayName || user.email) : '試用', at: new Date().toISOString(),
+      ...(wait ? {waitMat: waitWhat} : {}), ...(matDone ? {matDone: true} : {})};
     const latest = Store.cache[p.po] || p, pgL = progress(latest);
     const remainL = sku => Math.max(0, (pgL.ord[sku]||0) - (pgL.rep[sku]||0));
     const r0 = rollup(latest, [...repsOf(latest), rec], force);
-    if (r0.status === 'done' && !r0.done.handling) errs.push('全部做完了，請填用了幾箱（所有批次合計至少 1）。');
+    if (r0.status === 'done' && !r0.done.handling && !wait) errs.push('全部做完了，請填用了幾箱（所有批次合計至少 1）。');
     if (errs.length){ $('fMsg').innerHTML = `<div class="msg err">${errs.join('\n')}</div>`; return; }
     const over = lines.filter(l => l.qty > remainL(l.sku));
     const sig = JSON.stringify(over);
@@ -1017,7 +1036,8 @@ function drawForm(p){
       stopFormLive(); FORM_BUSY = false;
       el.innerHTML = `<div class="card"><div class="msg ok">${esc(p.po)} 這批已回報 ✔（${esc(date)}）\n${r.status === 'done'
         ? `整張全部做完，${esc(r.done.date)} 入帳。訂單處理費合計 ${r.done.handling} 件${Object.keys(boxTotals(r.done.boxes).cartons).length ? '，紙箱 ' + Object.entries(boxTotals(r.done.boxes).cartons).map(([k,v]) => k + ' ' + v).join('、') : ''}。\n紙本採購單照常交回給 Jay。`
-        : `目前進度 ${pgN.tRep}／${pgN.tOrd}（含其他人回報的），還沒全部做完，先不入帳。`}</div>
+        : r.waitMat && pgN.tRep >= pgN.tOrd ? `禮盒已全部做完（${pgN.tRep}／${pgN.tOrd}），在等「${esc(r.waitMat)}」，先不入帳。\n料到齊、裝好箱後，回這張卡片按「補料完成」並填箱數。`
+        : `目前進度 ${pgN.tRep}／${pgN.tOrd}（含其他人回報的），還沒全部做完，先不入帳。${r.waitMat ? `\n待補料：${esc(r.waitMat)}` : ''}`}</div>
         <div id="sgStat"></div>
         <div class="row"><button class="btn" id="next">回清單</button><button class="btn ghost" id="again">回這張卡片</button></div></div>`;
       $('next').onclick = renderList;
@@ -1063,6 +1083,12 @@ function matData(toDate){
   const done = Store.list().filter(p => p.status === 'done');
   return {need, missing, unknown, poCnt, boxCnt, fromProd, fromBom, doneCnt: done.length};
 }
+/** 規格 27：用料分頁列出待補料的採購單（禮盒做完、缺提袋小卡等） */
+function matWaitHtml(){
+  const w = Store.list().filter(p => p.status !== 'done' && poBucket(p) === 'open').map(p => ({p, wm: pendingMat(repsOf(p))})).filter(x => x.wm);
+  if (!w.length) return '';
+  return `<div class="msg warn">⏸ 待補料 ${w.length} 張（禮盒已回報，等料到齊才裝箱、入帳）：\n${w.map(({p, wm}) => { const pg = progress(p); return `${esc(p.po)} ${esc(p.customer||'')}　已做 ${pg.tRep}／${pg.tOrd}　缺 ${esc(wm)}`; }).join('\n')}</div>`;
+}
 function renderMat(){
   const el = $('v-mat');
   el.innerHTML = `<div class="card"><h2>目前總需要用料（茶點、茶包）</h2>
@@ -1077,7 +1103,7 @@ function renderMat(){
     const rows = Object.values(r.need).map(n => Object.assign(n, BOM.materials[n.code]))
       .filter(n => MAT_GROUP_SEL === 'all' || MAT_GROUP[n.cat] === MAT_GROUP_SEL)
       .sort((a,b) => (MAT_CAT_ORDER.indexOf(a.cat)+1||99) - (MAT_CAT_ORDER.indexOf(b.cat)+1||99) || b.qty - a.qty);
-    let html = `<div class="msg ok">未完成 ${r.poCnt} 張採購單、${r.boxCnt} 盒；已回報完成 ${r.doneCnt} 張不列入。\n用料依據：生產單 ${r.fromProd} 張、BOM 估算 ${r.fromBom} 張。</div>`;
+    let html = matWaitHtml() + `<div class="msg ok">未完成 ${r.poCnt} 張採購單、${r.boxCnt} 盒；已回報完成 ${r.doneCnt} 張不列入。\n用料依據：生產單 ${r.fromProd} 張、BOM 估算 ${r.fromBom} 張。</div>`;
     if (Object.keys(r.missing).length) html += `<div class="msg warn">以下禮盒沒有 BOM，用料沒算進去：\n${Object.entries(r.missing).map(([k,v]) => `${k}：${v.join('、')}`).join('\n')}</div>`;
     if (Object.keys(r.unknown).length) html += `<div class="msg warn">生產單裡有不在 BOM 清單的料號，請確認是否為茶點／茶包：\n${Object.entries(r.unknown).map(([k,v]) => `${k}（${[...v].join('、')}）`).join('\n')}</div>`;
     html += `<div class="scroll"><table><tr><th>料號</th><th>品名</th><th class="n">需要</th><th class="n">生產單</th><th class="n">BOM估算</th></tr>`;
