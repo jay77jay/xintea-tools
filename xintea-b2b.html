@@ -146,7 +146,7 @@ body:has(#staleBar:not(.hidden)){padding-bottom:110px}
    心茶B2B 生產回報  xintea-b2b.html
    ★★★ 可調整設定 ★★★
    ========================================================= */
-const APP_VERSION = 'v2026-12-09-2';
+const APP_VERSION = 'v2026-12-09-3';
 const COL_PO = 'xintea_b2b_po';                        // ★★★ Firestore 集合
 const BOX_TYPES = [                                    // ★★★ 箱型按鈕（順序即畫面順序）
   // 2026-11-24 Jay：只放包材。黑貓、LALA 是物流（配送單已有資料），算進來會虛增訂單處理費 → 拿掉；包材加 B01。
@@ -371,7 +371,7 @@ const Store = {
 /** 規格 19（2026-12-02）：卡片分類。void＝不保留／已重建（隱藏）；locked＝SG 採購單已被刪除，等人決定要不要保留；其他照舊 */
 function poBucket(p){
   if (p.status === 'void') return 'void';
-  if (p.sgGone && p.status !== 'done') return 'locked';
+  if ((p.sgGone || p.xtDel) && p.status !== 'done') return 'locked';   // 規格 26：心茶註明刪單也鎖住
   if (p.qtyDiff && p.status !== 'done') return 'qty';   // 規格 20：生產單數量／料號跟系統不符
   return p.status === 'done' ? 'done' : 'open';
 }
@@ -556,7 +556,8 @@ const JOB_SHOWN = {
   printShip: ['printed','still','backfilled','errors'],
   scanNew: ['created','shipPrinted','shipStill','createdMissing','backfilled','gone','eipMissing','errors','planned','plannedData','printedNotIn','changed','later','skipped']
 };
-const RESULT_NAMES = {removed:'已移除不屬於這批的配送單', still:'還是找不到／沒有變動', errors:'錯誤', warnings:'提醒', created:'已建立', changedQty:'已改成新數量（SG、卡片都改好）', qtyBad:'⛔ 生產單數量不符（卡片已鎖住，請點開處理）', sgGone:'⛔ SG 採購單已被刪除（卡片已鎖住，請點開決定要不要保留）'};
+const RESULT_NAMES = {removed:'已移除不屬於這批的配送單', still:'還是找不到／沒有變動', errors:'錯誤', warnings:'提醒', created:'已建立', changedQty:'已改成新數量（SG、卡片都改好）', qtyBad:'⛔ 生產單數量不符（卡片已鎖住，請點開處理）', sgGone:'⛔ SG 採購單已被刪除（卡片已鎖住，請點開決定要不要保留）',
+  xtDel:'⛔ 心茶註明刪單（卡片已鎖住，請點開決定要不要保留）', xtDelDone:'⚠ 已回報完成，但心茶註明刪單', xtDelNew:'心茶已刪單、不開單的生產單'};
 /** 規格 19-4：預覽「確認建立」要送哪些生產單。ok＝可建立的（排除試抓、SG 找不到品項）；
  *  之前刪除過（voidedBefore）的只有在 checked（ok 裡的索引）裡才送出。純函式（有 Node 測試） */
 function applyPick(plannedData, checked){
@@ -633,7 +634,7 @@ function watchJob(id){
 function itemHtml({p, m}){
   const qty = (p.lines||[]).reduce((s,l) => s + num(l.qty), 0);
   const pg = progress(p);
-  if (poBucket(p) === 'locked') return `<button class="po-item alert" data-po="${esc(p.po)}"><div class="alertbar">⛔ SG 採購單已被刪除，卡片已鎖住：點開決定要不要保留</div><div class="in">
+  if (poBucket(p) === 'locked') return `<button class="po-item alert" data-po="${esc(p.po)}"><div class="alertbar">⛔ ${p.xtDel ? '心茶註明此單已刪除' : 'SG 採購單已被刪除'}，卡片已鎖住：點開決定要不要保留</div><div class="in">
     <b>${esc(p.po)}</b><span class="tag miss">已鎖住</span><br><span>${esc(p.customer||'')}</span> · <span class="mut">生產單 ${esc((p.prodNos||[]).map(stripNo).join('、'))}　${(p.lines||[]).map(l => esc(l.sku) + '×' + l.qty).join('、')}</span></div></button>`;
   if (poBucket(p) === 'qty') return `<button class="po-item alert" data-po="${esc(p.po)}"><div class="alertbar">⛔ 生產單數量不符：${esc(qtyText(p))}　點開處理</div><div class="in">
     <b>${esc(p.po)}</b><span class="tag miss">已鎖住</span><br><span>${esc(p.customer||'')}</span> · <span class="mut">生產單 ${esc((p.prodNos||[]).map(stripNo).join('、'))}　${(p.lines||[]).map(l => esc(l.sku) + '×' + l.qty).join('、')}</span></div></button>`;
@@ -792,12 +793,30 @@ function drawLocked(p){
   const prods = (p.prodNos || []).map(stripNo).join('、');
   const why = g.verdict === 'mismatch' ? `SG 上這個編號（#${esc(g.sgId)}）現在是另一張單：${esc(g.sgRef || '')}` : `SG 上的採購單（#${esc(g.sgId || p.sgId)}）已經被刪除`;
   const v = p.void || {};
+  // 規格 26：心茶在生產單大表註明刪單（SG 採購單還在）
+  const xd = p.xtDel, xdNos = ((xd || {}).nos || []);
+  const xdTxt = xdNos.map(x => `${esc(x.no)}「${esc(x.note)}」${x.changed ? `（異動 ${esc(md(x.changed))}）` : ''}`).join('、');
+  const voidMsg = v.reason === 'rebuilt' ? `已在 SG 重建，改為 <b>${esc(v.movedTo || '')}</b>（${esc(v.by || '')} ${esc(fmtAt(v.at))}）。舊的採購單紙本請丟掉。`
+    : v.reason === 'xt-deleted' ? `心茶已刪單，不保留，已結案隱藏（${esc(v.by || '')} ${esc(fmtAt(v.at))}）。採購單紙本請丟掉。<br><b>SG 採購單 #${esc(p.sgId || '')} 還在，請到 SG 刪除</b>（系統不會自動刪）。`
+    : `不保留，已結案隱藏（${esc(v.by || '')} ${esc(fmtAt(v.at))}）。心茶之後又開同一張生產單，搜尋新訂單會重新開單並標示「之前刪除過」。`;
+  const reps = (p.reports||[]).length;
+  const xdBox = `<div class="redbox"><div class="t">⛔ 心茶在生產單大表註明此單已刪除</div>
+      <div>${xdTxt}</div>
+      <div>${esc(fmtAt(xd && xd.at))} 工作程式發現。這張卡片先鎖住：<b>先不要製作</b>，不能回報、不會再搜尋單據或列印配送單。</div>
+      <div style="margin-top:6px"><b>生產單 ${esc(prods)} 要保留嗎？</b></div>
+      <div class="mut" style="margin-top:4px">・<b>不保留</b>：心茶確定刪單 → 結案隱藏，採購單紙本丟掉。<b>SG 採購單 #${esc(p.sgId || '')} 要自己到 SG 刪除</b>（系統不會自動刪）。<br>
+      ・<b>保留</b>：系統認錯了，或心茶說還是要做 → 解除鎖住，恢復待回報。同一段說明不會再鎖；心茶改了說明又寫刪單，會再鎖一次。</div>
+      ${reps ? `<div class="msg err">這張已經有 ${reps} 批回報，不能直接結案，請找 Jay。</div>` : ''}
+      <div class="row" style="margin-top:10px;gap:8px">
+        <button class="btn" id="keepXt">保留：解除鎖住</button>
+        <button class="btn red" id="dropPo"${reps ? ' disabled' : ''}>不保留：結案隱藏</button>
+      </div></div>`;
   el.innerHTML = `<div class="card">
     <button class="btn gray" id="back" style="padding:6px 12px;font-size:13px">← 清單</button>
     <span id="formPo" data-po="${esc(p.po)}"></span><h2 style="margin-top:10px">${esc(p.po)} <span class="tag miss">${p.status === 'void' ? '已作廢' : '已鎖住'}</span></h2>
     <div>${esc(p.customer||'')}　<span class="mut">生產單 ${esc(prods)}　${(p.lines||[]).map(l => esc(l.sku) + '×' + l.qty).join('、')}</span></div>
-    ${p.status === 'void' ? `<div class="msg ok">${v.reason === 'rebuilt' ? `已在 SG 重建，改為 <b>${esc(v.movedTo || '')}</b>（${esc(v.by || '')} ${esc(fmtAt(v.at))}）。舊的採購單紙本請丟掉。` : `不保留，已結案隱藏（${esc(v.by || '')} ${esc(fmtAt(v.at))}）。心茶之後又開同一張生產單，搜尋新訂單會重新開單並標示「之前刪除過」。`}</div>`
-    : `<div class="redbox"><div class="t">⛔ ${why}</div>
+    ${p.status === 'void' ? `<div class="msg ok">${voidMsg}</div>`
+    : xd ? xdBox : `<div class="redbox"><div class="t">⛔ ${why}</div>
       <div>${esc(fmtAt(g.at))} 工作程式發現。這張卡片先鎖住：不能回報、不會再搜尋單據或列印配送單。</div>
       <div style="margin-top:6px"><b>生產單 ${esc(prods)} 要保留嗎？</b></div>
       <div class="mut" style="margin-top:4px">・<b>保留</b>：心茶那邊這張生產單還要做（例如取消後又重開）→ 在 SG 重建一張採購單（新號碼），列印新的採購單，舊的這張作廢。<br>
@@ -820,9 +839,19 @@ function drawLocked(p){
     if (b.dataset.ok !== '1'){ b.dataset.ok = '1'; b.textContent = '確定不保留？再按一次'; return; }
     b.disabled = true; if ($('keepPo')) $('keepPo').disabled = true;
     try {
-      await Store.save(p.po, {status: 'void', void: {at: new Date().toISOString(), by: user ? (user.displayName || user.email) : '', reason: 'not-kept'}});
+      await Store.save(p.po, {status: 'void', void: {at: new Date().toISOString(), by: user ? (user.displayName || user.email) : '', reason: xd ? 'xt-deleted' : 'not-kept'}});
       openForm(p.po);
     } catch(e){ b.disabled = false; alert('結案失敗：' + e.message); }
+  };
+  if ($('keepXt')) $('keepXt').onclick = async () => {
+    const b = $('keepXt');
+    if (b.dataset.ok !== '1'){ b.dataset.ok = '1'; b.textContent = '確定心茶還要做？再按一次'; return; }
+    b.disabled = true; if ($('dropPo')) $('dropPo').disabled = true;
+    try {
+      const keys = [...new Set([...(p.xtDelKept || []), ...xdNos.map(x => x.no + '|' + x.note)])];
+      await Store.save(p.po, {xtDel: null, xtDelKept: keys, xtDelKeptBy: {at: new Date().toISOString(), by: user ? (user.displayName || user.email) : ''}});
+      openForm(p.po);
+    } catch(e){ b.disabled = false; alert('解除鎖住失敗：' + e.message); }
   };
 }
 const qtyText = p => ((p.qtyDiff || {}).items || []).map(x => `${x.sku} ${x.from} → ${x.to}${x.kind === 'sku' ? '（料號不同）' : ''}`).join('、');
