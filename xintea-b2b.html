@@ -31,7 +31,8 @@ button.btn:disabled{opacity:.5}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
 .row>*{flex:1;min-width:140px}
 .mut{color:var(--mut);font-size:13px}
-.po-item{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--bd);border-radius:10px;padding:0;margin-bottom:8px;cursor:pointer;font-size:15px;overflow:hidden}
+.po-item{display:block;width:100%;text-align:left;background:#fff;border:1px solid #b8c2cc;border-radius:10px;padding:0;margin-bottom:14px;cursor:pointer;font-size:15px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.po-item:nth-of-type(even){background:#eaf2fb}   /* 2026-12-09 Jay：卡片之間用顏色隔開（白／淡藍交錯） */
 .po-item .in{padding:11px 12px}
 .po-item b{font-size:16px}
 .po-item.alert{border:2px solid var(--red)}
@@ -145,7 +146,7 @@ body:has(#staleBar:not(.hidden)){padding-bottom:110px}
    心茶B2B 生產回報  xintea-b2b.html
    ★★★ 可調整設定 ★★★
    ========================================================= */
-const APP_VERSION = 'v2026-12-09-1';
+const APP_VERSION = 'v2026-12-09-2';
 const COL_PO = 'xintea_b2b_po';                        // ★★★ Firestore 集合
 const BOX_TYPES = [                                    // ★★★ 箱型按鈕（順序即畫面順序）
   // 2026-11-24 Jay：只放包材。黑貓、LALA 是物流（配送單已有資料），算進來會虛增訂單處理費 → 拿掉；包材加 B01。
