@@ -31,7 +31,8 @@ button.btn:disabled{opacity:.5}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
 .row>*{flex:1;min-width:140px}
 .mut{color:var(--mut);font-size:13px}
-.po-item{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--bd);border-radius:10px;padding:0;margin-bottom:8px;cursor:pointer;font-size:15px;overflow:hidden}
+.po-item{display:block;width:100%;text-align:left;background:#fff;border:1px solid #b8c2cc;border-radius:10px;padding:0;margin-bottom:14px;cursor:pointer;font-size:15px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.po-item:nth-of-type(even){background:#eaf2fb}   /* 2026-12-09 Jay：卡片之間用顏色隔開（白／淡藍交錯） */
 .po-item .in{padding:11px 12px}
 .po-item b{font-size:16px}
 .po-item.alert{border:2px solid var(--red)}
@@ -43,6 +44,17 @@ button.btn:disabled{opacity:.5}
 .tag.wait{background:var(--warn);color:#8a5a00}
 .tag.cus{background:var(--org);color:#fff}
 .tag.billed{background:#e3e8f5;color:#3a4f8a}
+.po-item .in.bbf{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:flex-start}
+.po-item .incol{flex:1 1 300px;min-width:0}
+.bb{display:flex;flex-wrap:wrap;gap:8px;flex:0 1 auto}
+.bbb{border:2px solid #e57373;border-radius:8px;padding:6px 10px;background:#fffafa;min-width:210px}
+.bbh{font-size:13px;color:var(--mut)}
+.bbh b{color:#1f2328;font-size:14px}
+.bbm{font-size:12px;color:#b26a00}
+.bbb table{border-collapse:collapse;margin-top:2px}
+.bbb td{padding:1px 10px 1px 0;font-size:15px;border:0}
+.bbd{font-weight:700;font-size:18px !important;letter-spacing:.5px;font-variant-numeric:tabular-nums}
+.bbw{font-size:12px;color:var(--red);font-weight:700}
 .meta{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mut);margin-top:4px}
 .meta b{color:#1f2328;font-size:13px}
 .sortbar{display:flex;gap:6px;margin-top:10px;align-items:center;flex-wrap:wrap}
@@ -134,7 +146,7 @@ body:has(#staleBar:not(.hidden)){padding-bottom:110px}
    心茶B2B 生產回報  xintea-b2b.html
    ★★★ 可調整設定 ★★★
    ========================================================= */
-const APP_VERSION = 'v2026-12-08-1';
+const APP_VERSION = 'v2026-12-09-2';
 const COL_PO = 'xintea_b2b_po';                        // ★★★ Firestore 集合
 const BOX_TYPES = [                                    // ★★★ 箱型按鈕（順序即畫面順序）
   // 2026-11-24 Jay：只放包材。黑貓、LALA 是物流（配送單已有資料），算進來會虛增訂單處理費 → 拿掉；包材加 B01。
@@ -188,6 +200,92 @@ const shipKnown = p => Array.isArray(p.ship);
 const shipUnprinted = p => !shipOf(p).length || shipOf(p).some(s => !s.printedAt || (s.extras || []).some(e => !e.printedAt) || (s.waybill || []).some(w => w.url && !w.printedAt));
 const fmtAt = v => { if (!v) return ''; const d = new Date(v); return isNaN(d) ? String(v) : d.toLocaleString('zh-TW', {hour12:false, month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit'}); };
 const billedLabel = v => { const m = String(v).match(/^\d{4}-(\d{2})$/); return m ? `已入${+m[1]}月帳` : '已入帳'; };
+
+/* ---------- 賞味期限（2026-12-09 Jay：同仁蓋章常算錯大小月）----------
+   製造日＝最早到貨日前一天；遇假日（週六日、國定假日、例外日「公司放假」）往前推到工作日；補班日、例外日「要上班」算工作日。
+   期限從製造日加：天數直接加日曆天；年加到隔年同月同日（2/29 → 2/28）。分批出貨每個到貨日一組。 */
+const BB_DOC = {col:'xintea_b2b_settings', doc:'bestBefore'};          // ★★★ 賞味期限設定存放處（管理分頁可改）
+const BB_DEFAULT = {rules:[{name:'餅乾', n:30, unit:'d'}, {name:'茶葉', n:1, unit:'y'}, {name:'蝴蝶酥', n:60, unit:'d'}], extra:[]};
+const CAL_URL = y => `https://cdn.jsdelivr.net/gh/ruyut/TaiwanCalendar/data/${y}.json`;   // ★★★ 台灣行事曆（依政府辦公日曆表整理）
+let BB = JSON.parse(JSON.stringify(BB_DEFAULT)), BB_SRC = '內建預設', BB_CAL = {}, BB_CAL_YEARS = {}, IS_ADMIN = false;
+const WEEK = '日一二三四五六';
+const ymdOf = d => `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}-${String(d.getUTCDate()).padStart(2,'0')}`;
+const ymdAdd = (ymd, n) => { const d = new Date(ymd + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return ymdOf(d); };
+const wdOf = ymd => new Date(ymd + 'T00:00:00Z').getUTCDay();
+const ymdSl = ymd => String(ymd || '').replace(/-/g, '/');
+const mdw = ymd => `${md(ymd)}（${WEEK[wdOf(ymd)]}）`;
+/** 加 n 年：隔年同月同日，沒有那天（2/29）就用當月最後一天 */
+function bbAddYears(ymd, n){
+  const [y, m, d] = ymd.split('-').map(Number);
+  const last = new Date(Date.UTC(y + n, m, 0)).getUTCDate();
+  return `${y + n}-${String(m).padStart(2,'0')}-${String(Math.min(d, last)).padStart(2,'0')}`;
+}
+/** 製造日加規則期限：unit 'y'＝年、'd'＝日曆天 */
+function bbExpire(base, r){
+  return r.unit === 'y' ? bbAddYears(base, num(r.n)) : ymdAdd(base, num(r.n));
+}
+/** 是不是工作日：例外日 > 台灣行事曆（cal[ymd]：假日＝說明文字、上班＝false）> 只看週末 */
+function bbIsWork(ymd, cal, extra){
+  const x = (extra || []).find(e => e.date === ymd);
+  if (x) return x.type === 'work';
+  if (cal && ymd in cal) return cal[ymd] === false;
+  const w = wdOf(ymd); return w !== 0 && w !== 6;
+}
+/** 製造日：到貨日前一天，遇假日往前推到最近的工作日 */
+function bbMakeDay(arrive, cal, extra){
+  const prev = ymdAdd(arrive, -1);
+  let d = prev, i = 0;
+  while (!bbIsWork(d, cal, extra) && i++ < 60) d = ymdAdd(d, -1);
+  return {date:d, prev, moved: d !== prev};
+}
+/** 每個到貨日一組：製造日＋每條規則的期限；行事曆沒有那一年 → warn */
+function bbBatches(p, rules, cal, extra, calYears){
+  const arr = [...new Set(srcOf(p).map(s => s.earliest).filter(Boolean))].sort();
+  return arr.map(a => {
+    const mk = bbMakeDay(a, cal, extra);
+    return {arrive:a, make:mk.date, prev:mk.prev, moved:mk.moved,
+      warn: ![a, mk.date].every(x => (calYears || {})[x.slice(0,4)]),
+      items: (rules || []).map(r => ({name:r.name, date:bbExpire(mk.date, r)}))};
+  });
+}
+/** 賞味期限區塊（卡片右邊、明細頁共用） */
+function bbHtml(p){
+  const bs = bbBatches(p, BB.rules, BB_CAL, BB.extra, BB_CAL_YEARS);
+  if (!bs.length) return '<div class="bb"><div class="mut">沒有到貨日，算不出賞味期限</div></div>';
+  return `<div class="bb">${bs.map(b => `<div class="bbb">
+    <div class="bbh">到貨 ${esc(mdw(b.arrive))} → 製造日 <b>${esc(ymdSl(b.make))}（${WEEK[wdOf(b.make)]}）</b></div>
+    ${b.moved ? `<div class="bbm">前一天 ${esc(mdw(b.prev))} 放假${BB_CAL[b.prev] ? `（${esc(BB_CAL[b.prev])}）` : ''}，往前推到工作日</div>` : ''}
+    <table>${b.items.map(i => `<tr><td>${esc(i.name)}</td><td class="bbd">${esc(ymdSl(i.date))}</td></tr>`).join('')}</table>
+    ${b.warn ? '<div class="bbw">⚠ 假日表讀不到，請自行確認</div>' : ''}</div>`).join('')}</div>`;
+}
+/** 讀台灣行事曆（每年一個檔）；讀不到的那年只看週末，畫面會提示 */
+async function loadCal(years){
+  await Promise.all([...new Set(years)].filter(y => !(y in BB_CAL_YEARS)).map(async y => {
+    BB_CAL_YEARS[y] = false;
+    try {
+      const r = await fetch(CAL_URL(y), AbortSignal.timeout ? {signal:AbortSignal.timeout(6000)} : {}); if (!r.ok) throw new Error('HTTP ' + r.status);
+      const a = await r.json();
+      a.forEach(x => { const k = `${x.date.slice(0,4)}-${x.date.slice(4,6)}-${x.date.slice(6,8)}`; BB_CAL[k] = x.isHoliday ? (x.description || '') : false; });
+      BB_CAL_YEARS[y] = a.length >= 365;
+    } catch(e){ console.warn('讀取台灣行事曆失敗', y, e.message); }
+  }));
+}
+/** 需要的年份：每個到貨日的那一年，一月到貨的再加前一年 */
+const calYearsOf = () => Store.list().flatMap(p => srcOf(p).map(s => s.earliest).filter(Boolean)).concat(today())
+  .flatMap(a => a.slice(5,7) === '01' ? [a.slice(0,4), String(a.slice(0,4) - 1)] : [a.slice(0,4)]);
+/** 讀賞味期限設定與管理員名單（Hub 超級管理員在 hub_settings/global.admins） */
+async function loadBB(){
+  if (DEMO){ IS_ADMIN = true; BB_SRC = '試用模式（只存在這個分頁）'; return; }
+  try {
+    const d = await db.collection(BB_DOC.col).doc(BB_DOC.doc).get();
+    const v = d.exists ? d.data() : null;
+    if (v && Array.isArray(v.rules) && v.rules.length){ BB = {rules:v.rules, extra:v.extra || []}; BB_SRC = `${v.updatedBy || ''} ${fmtAt(v.updatedAt)}`.trim() || '已儲存的設定'; }
+  } catch(e){ console.error('讀取賞味期限設定失敗', e); BB_SRC = '內建預設（讀取設定失敗：' + e.message + '）'; }
+  try {
+    const g = await db.collection('hub_settings').doc('global').get();
+    IS_ADMIN = ((g.exists && g.data().admins) || []).map(x => String(x).toLowerCase()).includes(String(user?.email || '').toLowerCase());
+  } catch(e){ console.error('讀取管理員名單失敗', e); IS_ADMIN = false; }
+}
 
 /** 每張採購單的衍生資訊 */
 function meta(p){
@@ -333,7 +431,7 @@ async function boot(){
   startVersionWatch();
   if (DEMO){
     $('demoBar').classList.remove('hidden'); $('who').textContent = '試用模式';
-    await Store.loadAll(); route(); return;
+    await Store.loadAll(); await Promise.all([loadBB(), loadCal(calYearsOf())]); route(); return;
   }
   firebase.initializeApp(firebaseConfig);
   db = firebase.firestore();
@@ -342,7 +440,7 @@ async function boot(){
     if (!u){ $('login').classList.remove('hidden'); hideViews(); $('who').textContent = ''; return; }
     $('login').classList.add('hidden'); $('who').textContent = u.displayName || u.email;
     try { await Store.loadAll(); } catch(e){ showErr('讀取資料失敗：' + e.message); return; }
-    await loadBom();
+    await Promise.all([loadBom(), loadBB(), loadCal(calYearsOf())]);
     route();
   });
   $('btnLogin').onclick = () => firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider())
@@ -548,11 +646,11 @@ function itemHtml({p, m}){
   const ms = p.status !== 'done' ? missText(p) : '';
   const mb = ms ? `<div class="missbar">📄 缺${esc(ms)}　點開可搜尋下載</div>` : '';
   const sp = p.status !== 'done' && shipKnown(p) && shipUnprinted(p) ? `<span class="tag ship">${shipOf(p).length ? '配送單未印' : '配送單尚未列印'}</span>` : '';
-  return `<button class="po-item${m.alerts.length ? ' alert' : ''}${m.custom ? ' cus' : ''}" data-po="${esc(p.po)}">${al}${mb}<div class="in">
+  return `<button class="po-item${m.alerts.length ? ' alert' : ''}${m.custom ? ' cus' : ''}" data-po="${esc(p.po)}">${al}${mb}<div class="in bbf"><div class="incol">
     <b>${esc(p.po)}</b>${st}${ms ? `<span class="tag miss">缺${esc(ms)}</span>` : ''}${sp}${m.custom ? '<span class="tag cus">客製</span>' : ''}${m.billedAll ? `<span class="tag billed">${m.billedTag}</span>` : m.billedSome ? `<span class="tag billed">部分${m.billedTag}</span>` : ''}${sgWarn}<br>
     <span>${esc(p.customer||'')}</span> · <span class="mut">${(p.lines||[]).map(l => esc(l.sku) + '×' + l.qty).join('、')}（共 ${qty}）</span>
     <div class="meta"><span>新增 <b>${esc(m.added || '—')}</b></span><span>最早到貨 <b>${esc(md(m.arrive) || '—')}</b></span><span>製作 ${esc(md(p.date))}</span></div>${bar}
-  </div></button>`;
+  </div>${p.status !== 'done' ? bbHtml(p) : ''}</div></button>`;
 }
 
 /** 配送／託運區塊（打開的小卡） */
@@ -795,6 +893,7 @@ function drawForm(p){
     <h2 style="margin-top:10px">${esc(p.po)} ${m.custom ? '<span class="tag cus">客製</span>' : ''} ${p.status === 'done' ? '<span class="tag ok">已全部做完</span>' : pg.tRep ? `<span class="tag wait">進行中 ${pg.tRep}／${pg.tOrd}</span>` : ''}</h2>
     <div>${esc(p.customer||'')}</div>
     <div class="meta"><span>新增 <b>${esc(m.added||'—')}</b></span><span>最早到貨 <b>${esc(md(m.arrive)||'—')}</b></span><span>製作 ${esc(md(p.date))}</span></div>
+    <h3 style="margin:12px 0 4px">賞味期限（蓋章用）</h3>${bbHtml(p)}
     ${m.alerts.length ? `<div class="redbox"><div class="t">⚠ 生產單有異動，製作前請確認</div>${m.alerts.map(a => `<div>・${esc(a.text)} <span class="mut">${esc(a.at)}</span></div>`).join('')}
       <button class="btn red" id="ack" style="margin-top:8px;padding:7px 14px;font-size:14px">我已確認異動</button></div>` : ''}
     ${missOf(p).length ? `<div class="missbox" id="missBox" data-po="${esc(p.po)}"><div class="t">📄 缺${esc(missText(p))}</div>
@@ -1046,7 +1145,61 @@ function renderAdmin(){
     <p class="mut">已完成的採購單：工作程式在 SG 接收數和回報數一致後打勾「SG 已接收」，回填 B2B進度管理表「已生產日期」後打勾「Google 表」（工作程式沒開時，開了之後會接著做）。之後又有人改回報，兩欄會變回待處理、重新同步。</p>
     ${unsynced.length ? `<div class="scroll"><table><tr><th>採購單</th><th>完成日</th><th>SG 已接收</th><th>Google 表</th></tr>
       ${unsynced.map(p => `<tr><td>${esc(p.po)}</td><td>${esc(p.done.date)}</td><td>${p.sync?.sg ? '✔' : '待處理'}</td><td>${p.sync?.sheet ? '✔' : '待處理'}</td></tr>`).join('')}</table></div>` : '<div class="msg ok">全部已同步。</div>'}
-    <p class="mut">共 ${all.length} 張採購單，待回報 ${all.filter(p => poBucket(p) === 'open').length} 張、鎖住 ${all.filter(p => ['locked','qty'].includes(poBucket(p))).length} 張。BOM ${Object.keys(BOM.boms).length} 個禮盒、${Object.keys(BOM.materials).length} 種料（來源：${esc(BOM_SRC)}）。版本 ${APP_VERSION}</p></div>`;
+    <p class="mut">共 ${all.length} 張採購單，待回報 ${all.filter(p => poBucket(p) === 'open').length} 張、鎖住 ${all.filter(p => ['locked','qty'].includes(poBucket(p))).length} 張。BOM ${Object.keys(BOM.boms).length} 個禮盒、${Object.keys(BOM.materials).length} 種料（來源：${esc(BOM_SRC)}）。版本 ${APP_VERSION}</p></div>
+    <div class="card" id="bbCard"></div>`;
+  BB_EDIT = JSON.parse(JSON.stringify(BB)); renderBBSet();
+}
+
+/* ---------- 管理：賞味期限設定 ---------- */
+let BB_EDIT = null;
+function renderBBSet(){
+  const el = $('bbCard'); if (!el) return;
+  const E = BB_EDIT, dis = IS_ADMIN ? '' : ' disabled';
+  const yrs = Object.keys(BB_CAL_YEARS).sort().map(y => `${y} ${BB_CAL_YEARS[y] ? '✔' : '✖ 讀不到'}`).join('　');
+  el.innerHTML = `<h2>賞味期限設定</h2>
+    <p class="mut">製造日＝最早到貨日前一天；遇假日（週六日、國定假日）往前推到工作日，補班日算工作日。期限從製造日加：天＝直接加日曆天，年＝加到隔年同月同日。改了馬上套用到卡片，已經蓋好的不追溯。</p>
+    ${IS_ADMIN ? '' : '<div class="msg warn">🔒 只有 Hub 管理員可以修改</div>'}
+    <div class="scroll"><table><tr><th>品項</th><th>期限</th><th></th></tr>
+      ${E.rules.map((r, i) => `<tr><td><input data-bbr="${i}" data-k="name" value="${esc(r.name)}" style="width:8em"${dis}></td>
+        <td><input type="number" min="1" step="1" data-bbr="${i}" data-k="n" value="${esc(r.n)}" style="width:5em;display:inline-block"${dis}>
+          <select data-bbr="${i}" data-k="unit" style="width:4.5em;display:inline-block"${dis}><option value="d"${r.unit !== 'y' ? ' selected' : ''}>天</option><option value="y"${r.unit === 'y' ? ' selected' : ''}>年</option></select></td>
+        <td>${IS_ADMIN ? `<button class="btn ghost" data-bbup="${i}"${i ? '' : ' disabled'}>↑</button> <button class="btn ghost" data-bbdel="${i}">刪除</button>` : ''}</td></tr>`).join('')}</table></div>
+    ${IS_ADMIN ? '<button class="btn ghost" id="bbAdd">＋ 新增品項</button>' : ''}
+    <h3 style="margin-top:14px">例外日</h3>
+    <p class="mut">公司自己放假（行事曆上是上班日）或要上班（行事曆上是假日）的日子，蓋過台灣行事曆。</p>
+    <div class="scroll"><table><tr><th>日期</th><th>這天</th><th>說明</th><th></th></tr>
+      ${E.extra.map((x, i) => `<tr><td><input type="date" data-bbx="${i}" data-k="date" value="${esc(x.date)}"${dis}></td>
+        <td><select data-bbx="${i}" data-k="type" style="width:auto"${dis}><option value="off"${x.type !== 'work' ? ' selected' : ''}>公司放假</option><option value="work"${x.type === 'work' ? ' selected' : ''}>要上班</option></select></td>
+        <td><input data-bbx="${i}" data-k="note" value="${esc(x.note || '')}" style="width:10em"${dis}></td>
+        <td>${IS_ADMIN ? `<button class="btn ghost" data-bbxdel="${i}">刪除</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="mut">沒有</td></tr>'}</table></div>
+    ${IS_ADMIN ? '<button class="btn ghost" id="bbxAdd">＋ 新增例外日</button>' : ''}
+    ${IS_ADMIN ? '<div style="margin-top:12px"><button class="btn" id="bbSave">儲存賞味期限設定</button> <span id="bbMsg" class="mut"></span></div>' : ''}
+    <p class="mut" style="margin-top:8px">目前設定：${esc(BB_SRC)}。台灣行事曆：${yrs || '還沒讀'}</p>`;
+  el.querySelectorAll('[data-bbr]').forEach(x => x.oninput = () => { const r = E.rules[+x.dataset.bbr]; r[x.dataset.k] = x.dataset.k === 'n' ? num(x.value) : x.value; });
+  el.querySelectorAll('[data-bbx]').forEach(x => x.oninput = () => { E.extra[+x.dataset.bbx][x.dataset.k] = x.value; });
+  el.querySelectorAll('[data-bbup]').forEach(b => b.onclick = () => { const i = +b.dataset.bbup; [E.rules[i-1], E.rules[i]] = [E.rules[i], E.rules[i-1]]; renderBBSet(); });
+  el.querySelectorAll('[data-bbdel]').forEach(b => b.onclick = () => { E.rules.splice(+b.dataset.bbdel, 1); renderBBSet(); });
+  el.querySelectorAll('[data-bbxdel]').forEach(b => b.onclick = () => { E.extra.splice(+b.dataset.bbxdel, 1); renderBBSet(); });
+  if ($('bbAdd')) $('bbAdd').onclick = () => { E.rules.push({name:'', n:30, unit:'d'}); renderBBSet(); };
+  if ($('bbxAdd')) $('bbxAdd').onclick = () => { E.extra.push({date:'', type:'off', note:''}); renderBBSet(); };
+  if ($('bbSave')) $('bbSave').onclick = saveBBSet;
+}
+async function saveBBSet(){
+  const E = BB_EDIT, msg = t => { $('bbMsg').textContent = t; };
+  const rules = E.rules.map(r => ({name:String(r.name).trim(), n:num(r.n), unit:r.unit === 'y' ? 'y' : 'd'}));
+  if (!rules.length) return msg('至少要有一個品項');
+  if (rules.some(r => !r.name)) return msg('品項名稱不能空白');
+  if (rules.some(r => !(Number.isInteger(r.n) && r.n > 0))) return msg('期限要是大於 0 的整數');
+  const extra = E.extra.filter(x => x.date).map(x => ({date:x.date, type:x.type === 'work' ? 'work' : 'off', note:String(x.note || '').trim()})).sort((a,b) => a.date.localeCompare(b.date));
+  if (new Set(extra.map(x => x.date)).size !== extra.length) return msg('例外日有重複的日期');
+  const data = {rules, extra, updatedAt:new Date().toISOString(), updatedBy:user?.email || '試用模式'};
+  $('bbSave').disabled = true;
+  try {
+    if (!DEMO) await db.collection(BB_DOC.col).doc(BB_DOC.doc).set(data);
+    BB = {rules, extra}; BB_SRC = `${data.updatedBy} ${fmtAt(data.updatedAt)}`;
+    await loadCal(extra.map(x => x.date.slice(0,4)));
+    BB_EDIT = JSON.parse(JSON.stringify(BB)); renderBBSet(); msg('✅ 已儲存');
+  } catch(e){ msg('儲存失敗：' + e.message); $('bbSave').disabled = false; }
 }
 
 /* ---------- 給 Claude 用的同步介面（在已登入的頁面 console 呼叫） ---------- */
