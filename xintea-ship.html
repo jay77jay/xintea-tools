@@ -128,7 +128,7 @@ const firebaseConfig = {
   messagingSenderId: "175590672953",
   appId: "1:175590672953:web:6304ddce7b45b191529be8"
 };
-const VERSION = 'xintea-ship-2026-12-09-1';
+const VERSION = 'xintea-ship-2026-12-14-1';
 firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth(), db = firebase.firestore();
 const COL = 'xintea_b2b_jobs';
@@ -364,10 +364,38 @@ window.ocrAgain = async (id) => {
   if (!confirm(`再抓 Drive＋先 OCR：心茶${r.mmdd || j.mmdd}${j.label ? '（' + j.label + '）' : ''}？\n\n會重抓 Drive 今天的 PDF 到這個資料夾，並重抓 BPM 總表（補的 PDF 可能是新訂單，早上的總表裡沒有），裁切託運單，再用 shipment.html 上傳新總表＋解析。已經解析過的 PDF 會自動跳過。\n旺季可能要跑幾十分鐘，這段期間其他工作要排隊。`)) return;
   try { await addJob({ type: 'b2cOcr', parent: id, drive: true, mmdd: r.mmdd || j.mmdd }); sentNotice('✅ 已送出「再抓 Drive＋先 OCR」，進度看下面最上面那張卡片'); } catch (e) { alert('送出失敗：' + e.message); }
 };
+/* 2026-12-14：送印可以勾選要印哪些檔。預設全勾；同名檔在「別次第 2 段」已經印成功過（補跑時可出貨訂單 xlsx 跟上一次同名）→ 預設不勾。
+   回傳預設不勾的 path。同一次第 2 段自己的送印不算（補印失敗的照舊交給工作程式判斷）。 */
+function printPickDefault(plan, jobs, shipId) {
+  const done = new Set();
+  for (const k of jobs || []) {
+    if (k.type !== 'b2cPrint' || k.parent === shipId || k.status !== 'done') continue;
+    for (const p of (k.result && k.result.printed) || []) if (p.ok) done.add(p.name);
+  }
+  return (plan || []).filter((p) => done.has(p.name)).map((p) => p.path);
+}
+/* ---- end printPickDefault ---- */
+const printOff = {};   // 第 2 段工作 id → Set（不勾的 path）；畫面重畫時保留勾選
+function offSet(j) {
+  if (!printOff[j.id]) printOff[j.id] = new Set(printPickDefault((j.result || {}).printPlan, lastJobs, j.id));
+  return printOff[j.id];
+}
+window.togglePrint = (id, i, on) => {
+  const j = lastJobs.find((x) => x.id === id); if (!j) return;
+  const p = ((j.result || {}).printPlan || [])[i]; if (!p) return;
+  const s = offSet(j); if (on) s.delete(p.path); else s.add(p.path);
+};
 window.doPrint = async (id, retry) => {
   // 2026-12-04：上次送印有檔失敗 → 再按只補印失敗的（工作程式 b2c-ship-2026-12-04-2 起）
-  if (!confirm(retry ? '補印上次失敗的檔？\n\n已經印好的不會重印。' : '送印這次的所有列印檔？\n\n有黑貓託運單的話，請先在 MPC5502 手送台放厚紙。')) return;
-  try { await addJob({ type: 'b2cPrint', parent: id }); } catch (e) { alert('送出失敗：' + e.message); }
+  const j = lastJobs.find((x) => x.id === id) || {};
+  const plan = ((j.result || {}).printPlan || []).filter((p) => !p.error);
+  const off = offSet(j), pick = plan.filter((p) => !off.has(p.path));
+  if (!pick.length) return alert('一個檔都沒勾，沒有要印的');
+  const some = pick.length < plan.length;
+  const list = pick.map((p) => '・' + p.name).join('\n');
+  if (!confirm(retry ? `補印上次失敗的檔？\n\n已經印好的不會重印。${some ? '\n只看有勾的：\n' + list : ''}`
+    : `送印${some ? '這 ' + pick.length + ' 個檔（沒勾的不印）' : '這次的所有列印檔'}？\n${list}\n\n有黑貓託運單的話，請先在 MPC5502 手送台放厚紙。`)) return;
+  try { await addJob(Object.assign({ type: 'b2cPrint', parent: id }, some ? { only: pick.map((p) => p.path) } : {})); } catch (e) { alert('送出失敗：' + e.message); }
 };
 window.doConfirm = async (id, n) => {
   if (!confirm(`確認這 ${n} 單已經出貨？（會在出貨比對系統標記為已出貨）`)) return;
@@ -499,7 +527,10 @@ function renderShip(j) {
     if (s.warn) h += `<div class="note">${esc(s.warn)}</div>`;
   }
   if (r.printPlan) {
-    h += `<h3>列印</h3><table>${r.printPlan.map((p) => `<tr><td>${esc(p.name)}</td><td>${esc(p.error || p.printer)}${p.note ? '<br><span class="sub">' + esc(p.note) + '</span>' : ''}</td></tr>`).join('')}</table>`;
+    // 2026-12-14：每個檔前面可以勾選；送印只印有勾的。別次第 2 段已經印過的同名檔預設不勾
+    const off = j.result ? offSet(j) : new Set(), dflt = new Set(printPickDefault(r.printPlan, lastJobs, j.id));
+    const lockPick = !can('print') || j.status !== 'done' || (printJob && printJob.status !== 'error');
+    h += `<h3>列印</h3><table>${r.printPlan.map((p, i) => `<tr><td><label><input type="checkbox" class="pp" onchange="togglePrint('${j.id}', ${i}, this.checked)" ${!p.error && !off.has(p.path) ? 'checked' : ''} ${p.error || lockPick ? 'disabled' : ''}> ${esc(p.name)}</label>${dflt.has(p.path) ? '<br><span class="sub">別次第 2 段已經印過同名檔，預設不勾</span>' : ''}</td><td>${esc(p.error || p.printer)}${p.note ? '<br><span class="sub">' + esc(p.note) + '</span>' : ''}</td></tr>`).join('')}</table>`;
     const printed = printJob && printJob.status === 'done';
     h += `<div class="row" style="margin-top:10px">
       <button onclick="doPrint('${j.id}', ${printJob && printJob.status === 'error' ? 'true' : 'false'})" ${!can('print') || j.status !== 'done' || (printJob && printJob.status !== 'error') ? 'disabled' : ''}>${printJob && printJob.status === 'error' ? '🖨 補印失敗的檔' : '🖨 送印'}</button>
