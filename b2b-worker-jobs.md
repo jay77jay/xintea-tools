@@ -1089,3 +1089,15 @@ Jay：希望一鍵把「心茶 B2C 已經完全入庫」的採購單標示完成
 - P1-4 外框 `#match`（`probeLocal`）：先讀 `localhost:8080/agent/ping`（server.js 已開放 jay77jay.github.io），讀不到再用 no-cors 試 `shipment.html`（給只開 npx serve 的情況），各等 3 秒；都失敗 → 大卡片「這頁只能在公司電腦開」＋「在新分頁開啟」＋「仍要在這裡載入」。連得到時黃條只留白話一行，不出現 .bat／.html 檔名。新版 Chrome 第一次可能跳「允許存取區域網路裝置」，按允許。
 
 實作狀態：`tests/test-ship-p1.js` 改前 5/13 → 48/48；`tests/test-hub-match.js` 改前 0/6 → 11/11；回歸 test-ship-ux 48/48、test-ship-web 29/29、test-print-pick 9/9。本機 npx serve 實看：外框連得到（這台有開 8080）正常載入、模擬連不到顯示大卡片、按「仍要在這裡載入」換回 iframe；出貨頁模擬登入＋假工作紀錄：步驟條、⚠️ 下一步、試跑黃底、時段擋下都對。還沒驗證：Pages 上真的工作跑起來的步驟條；公司電腦 Chrome 在 github.io 上讀 `/agent/ping` 會不會跳區域網路權限。
+
+## 32. UX 優化 P2：統一外觀、外框登入一次、手機底部分頁、嵌入時藏大標題、改名、版本號放最底部（Jay 2026-12-16，網頁 xintea-hub-2026-12-16-2、xintea-ship-2026-12-16-3、v2026-12-16-2、禮盒 v1.23.0）
+
+只改畫面；設定邏輯（`_settings`、`isAdmin()`／`can()`、設定存檔）、送出工作格式、B2B 舊版偵測（`const APP_VERSION` 那行）、禮盒計算與資料都不動。
+
+- P2-1 外觀（以外框為準，只換顏色字型、不動版面）：B2B 標題列白底、目前分頁／主要按鈕／排序鈕改藍（`--pri`），完成狀態的綠色保留；禮盒頁 CSS 變數改淺灰底、藍色主色、黑體，金色與藍灰點綴保留，拿掉 Google Fonts。
+- P2-1 登入：外框載 Firebase auth（10.12.0 compat，同一專案，不碰 Firestore），右上「Google 登入」／名字＋「登出」。三頁跟外框同網域、登入存在同一個 IndexedDB，任一處登入登出其他框約 1 秒內跟著變。三頁 `<head>` 第一行偵測 `window.self !== window.top` 加 `html.embedded`：出貨頁藏大標題、登入鈕、名字；B2B 藏標題列（分頁列貼頂），登入卡片改說「請按上方『Google 登入』」並藏按鈕；禮盒藏標題區、上方留白 12px，登入列同樣改字藏按鈕。單獨開內頁（QR 碼）照舊自己登入。
+- P2-2 手機：外框 640px 以下分頁固定在底部（🚚 出貨／🔍 比對／📦 B2B／🎁 禮盒）；640～1023px 上方分頁用短字（實測 646px 寬時原本要橫向捲動）。
+- P2-3 改名：外框「🎁 禮盒每日增加數」；B2B 分頁「B2B 用料」、頁標題「B2B 目前總需要用料（茶點、茶包）」；禮盒第 11 張卡片不改（連著 Excel 工作表名與下載檔名）。
+- P2-4 版本：三頁最底部一行小字；出貨頁卡片裡、禮盒標題下的版本拿掉；B2B 管理頁說明與舊版提醒列保留；外框不顯示。
+
+實作狀態：`tests/test-p2-look.js` 改前 7/33 → 33/33；回歸 test-ship-p1 48、test-ship-ux 48、test-ship-web 29、test-print-pick 9、test-hub-match 11、test-giftbox-ledger 14，B2B 全部 13 支（含要傳 B2B 資料夾的 lock-dates、prod-refresh 27、qty 53、sg-gone、xt-deleted 40）都過。本機 npx serve：手機 375px 外框底部分頁、出貨／B2B／禮盒嵌入時都沒有大標題、第一屏就是操作區；646px 寬上方四個分頁不用捲；單獨開禮盒頁標題區照舊。還沒驗證：真的在外框登入後三頁是否跟著登入（本機 B2B／禮盒是試用模式、出貨頁沒實際登入）。
