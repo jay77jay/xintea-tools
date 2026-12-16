@@ -44,6 +44,19 @@
   .why { font-size:13px; color:var(--warn); margin-top:6px; }
   .ferr { font-size:12px; color:var(--bad); }
   input.bad { border-color:var(--bad); background:#fff7f6; }
+  .fwarn { font-size:12px; color:var(--warn); }
+  ol.steps { list-style:none; display:flex; flex-wrap:wrap; gap:6px; padding:0; margin:10px 0 4px; }
+  ol.steps li { font-size:12px; padding:4px 8px; border-radius:6px; background:#eef1f4; color:var(--sub); border:1px solid transparent; }
+  ol.steps li.st-static { color:var(--ink); }
+  ol.steps li.st-run { background:#e6f0fb; color:var(--pri); border-color:var(--pri); font-weight:600; }
+  ol.steps li.st-ok { background:#e3f4ea; color:var(--ok); }
+  ol.steps li.st-warn { background:#fdf1dc; color:var(--warn); border-color:var(--warn); }
+  ol.steps li.st-fail { background:#fbe5e2; color:var(--bad); border-color:var(--bad); font-weight:600; }
+  ol.steps li.st-skip { opacity:.55; }
+  .card.dry { background:#fffbea; border-color:#e8c547; }
+  .tag-dry { display:inline-block; background:#f5c518; color:#4a3b00; font-size:12px; padding:1px 8px; border-radius:99px; margin-left:6px; font-weight:600; vertical-align:middle; }
+  .tag-dry.hide { display:none; }
+  button.dry { background:#c98f00; }
 </style>
 </head>
 <body>
@@ -62,14 +75,15 @@
   </div>
 
   <section id="v-ship">
-    <div class="card">
-      <h2>① 收到心茶通知 → 出貨開始</h2>
+    <div class="card" id="card1">
+      <h2>① 收到心茶通知 → 出貨開始<span id="dryTag1" class="tag-dry hide">試跑模式</span></h2>
       <div class="row" style="margin-bottom:10px">
         <label>抓未來幾天的訂單 <input type="text" id="windowDays" inputmode="numeric" style="width:60px"> 天</label>
         <label>時段 <select id="label"><option value="">（一天一次）</option><option>上午</option><option>中午</option><option>下午</option></select></label>
         <label class="sub"><input type="checkbox" id="dry1"> 試跑（只下載、檢查，不動 BPM／SG／新竹／禮盒）</label>
       </div>
       <div id="err_windowDays" class="ferr" style="margin:-6px 0 8px"></div>
+      <div id="err_label" class="ferr" style="margin:-6px 0 8px"></div>
       <div class="row" style="margin-bottom:10px">
         <label>最早可出廠日 從 <input type="date" id="shipFrom"></label>
         <label>到 <input type="date" id="shipTo"></label>
@@ -82,11 +96,12 @@
       <button id="start1" class="big" disabled>出貨開始</button>
       <div id="why1" class="why"></div>
       <div class="sub" id="wdHint" style="margin-top:6px"></div>
-      <div class="sub" style="margin-top:8px">依序：BPM 總表 → 禮盒增加數 → 建 SG 採購單並列印（同仁可以開始做）→ 物流表 → 批次確認 → 整單 → 新竹上傳與託運單 → Drive 抓今天的 PDF。<br>同一天第二次以後的通知請選時段（上午／中午／下午）。<br>資料夾：先用今天的「心茶MMDD」；今天的資料夾已經是別的出廠日，就改用出廠日命名（例 下午包 12/1 → 心茶1201）。新竹出貨日期＝出廠日。</div>
+      <div id="steps1"></div>
+      <details class="sub"><summary>ⓘ 這段在做什麼</summary><div style="margin-top:6px">依序：BPM 總表 → 禮盒增加數 → 建 SG 採購單並列印（同仁可以開始做）→ 物流表 → 批次確認 → 整單 → 新竹上傳與託運單 → Drive 抓今天的 PDF。<br>同一天第二次以後的通知請選時段（上午／中午／下午）。<br>資料夾：先用今天的「心茶MMDD」；今天的資料夾已經是別的出廠日，就改用出廠日命名（例 下午包 12/1 → 心茶1201）。新竹出貨日期＝出廠日。</div></details>
     </div>
 
-    <div class="card">
-      <h2>② 同仁做完、SG 已接收 → 第 2 段</h2>
+    <div class="card" id="card2">
+      <h2>② 同仁做完、SG 已接收 → 第 2 段<span id="dryTag2" class="tag-dry hide">試跑模式</span></h2>
       <div class="row" style="margin-bottom:10px">
         <label>第 1 段那次 <select id="run1" style="max-width:100%"><option value="">（讀取中）</option></select></label>
         <label class="sub"><input type="checkbox" id="dry2"> 試跑（只檢查，不入庫、不上傳）</label>
@@ -98,7 +113,8 @@
       </details>
       <button id="start2" class="big green" disabled>採購回報完成 → 開始第 2 段</button>
       <div id="why2" class="why"></div>
-      <div class="sub" style="margin-top:8px">依序：SG 入庫 → SG出 上傳（含無庫存舊單）→ 拆可出貨／無庫存 → 託運單裁切 → 比對 → 產生列印檔。做完停下來等「送印」、「確認出貨」。<br>「只重傳無庫存」：新接收入庫、要補無庫存單時用，只把無庫存資料夾的單重傳，當成新的一批。</div>
+      <div id="steps2"></div>
+      <details class="sub"><summary>ⓘ 這段在做什麼</summary><div style="margin-top:6px">依序：SG 入庫 → SG出 上傳（含無庫存舊單）→ 拆可出貨／無庫存 → 託運單裁切 → 比對 → 產生列印檔。做完停下來等「送印」、「確認出貨」。<br>「只重傳無庫存」：新接收入庫、要補無庫存單時用，只把無庫存資料夾的單重傳，當成新的一批。</div></details>
     </div>
 
     <div class="card">
@@ -134,7 +150,7 @@ const firebaseConfig = {
   messagingSenderId: "175590672953",
   appId: "1:175590672953:web:6304ddce7b45b191529be8"
 };
-const VERSION = 'xintea-ship-2026-12-16-1';
+const VERSION = 'xintea-ship-2026-12-16-2';
 firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth(), db = firebase.firestore();
 const COL = 'xintea_b2b_jobs';
@@ -189,6 +205,77 @@ function blockReason(c) {
   return c.flow || '';
 }
 /* ---- end P0 UX ---- */
+
+/* ---- P1 UX 純函式 ---- */
+// UX 優化規格 P1（2026-12-16）：步驟條、同一天第二次提醒時段。tests/test-ship-p1.js 會測
+// 第 1 段步驟名稱＝工作程式 b2c-start.js 的 steps key（跟執行紀錄一致）；重拋單只在真的有做時才顯示
+const S1_STEPS = ['BPM 總表', '禮盒增加數', 'SG 採購單', 'BPM 物流表', '重拋單', '批次確認', '整單', '新竹上傳＋託運單', 'Drive 訂單明細／託運單'];
+const S1_OPTIONAL = new Set(['禮盒增加數', 'SG 採購單', '新竹上傳＋託運單', 'Drive 訂單明細／託運單']);   // 失敗了後面照跑
+const S1_NEXT = { '禮盒增加數': '按下面的「🔁 重跑禮盒＋採購單」', 'SG 採購單': '按下面的「🔁 重跑禮盒＋採購單」', '新竹上傳＋託運單': '按下面的「🔁 補上傳新竹」', 'Drive 訂單明細／託運單': '心茶補完 PDF 後按「🔍 再抓 Drive＋先 OCR」' };
+const ASK_JAY = '把錯誤訊息截圖給 Jay';
+// 第 2 段沒有逐步紀錄：從每段做完寫回的欄位推算（工作程式做完一段才回報，「進行中」會慢一步）
+const S2_STEPS = [['SG 入庫', 'stockIn'], ['SG出 上傳', 'uploads'], ['拆可出貨・無庫存', 'split'], ['Drive 補抓＋託運單裁切', 'pdfs'], ['比對', 'shipment'], ['產生列印檔', 'printPlan']];
+/** 每格 { name, state: todo|run|ok|warn|fail|skip, note, next } */
+function stepsView1(j) {
+  const r = j.result || j.partial || {}, st = r.steps || {};
+  const live = j.status === 'running', done = j.status === 'done';
+  const names = j.only === 'hct' ? ['新竹上傳＋託運單'] : j.only === 'giftbox' ? ['BPM 總表', '禮盒增加數', 'SG 採購單']
+    : S1_STEPS.filter((n) => n !== '重拋單' || st[n] || r.step === n);
+  return names.map((name) => {
+    const s = st[name];
+    if (j.only === 'giftbox' && name === 'BPM 總表') return { name, state: 'skip', note: '沿用資料夾裡的總表' };
+    if (live && r.step === name && (!s || !s.ok)) return { name, state: 'run' };
+    if (s) {
+      if (s.ok) return { name, state: 'ok' };
+      const opt = S1_OPTIONAL.has(name);
+      return { name, state: opt ? 'warn' : 'fail', note: s.error || '', next: opt ? S1_NEXT[name] : ASK_JAY };
+    }
+    return { name, state: done ? 'skip' : 'todo' };
+  });
+}
+function stepsView2(j) {
+  const r = j.result || j.partial || {}, live = j.status === 'running', done = j.status === 'done', err = j.status === 'error';
+  let stop = false;
+  return S2_STEPS.map(([name, key]) => {
+    if (stop) return { name, state: done && j.dryRun ? 'skip' : 'todo' };
+    if (r[key] !== undefined && r[key] !== null) {
+      if (key === 'shipment' && !r.shipment.ok) {
+        stop = true;
+        return { name, state: 'fail', note: r.shipment.error || '', next: '到出貨比對頁處理：停在 ' + (r.shipment.stoppedAt || r.shipment.error || '比對') };
+      }
+      if (key === 'pdfs' && r.drive && r.drive.error) return { name, state: 'warn', note: 'Drive 補抓失敗：' + r.drive.error, next: '託運單可能不齊，比對時留意；有問題' + ASK_JAY };
+      return { name, state: 'ok' };
+    }
+    stop = true;
+    if (live) return { name, state: 'run' };
+    if (err) return { name, state: 'fail', note: j.error || '', next: ASK_JAY };
+    return { name, state: done ? 'skip' : 'todo' };
+  });
+}
+/** 今天已經跑過的正式第 1 段：今天的資料夾已有一次，或出廠日跟這次選的「從～到」重疊 */
+function sameDayRuns(jobs, nowMs, todayMmdd, from, to) {
+  return (jobs || []).filter((j) => j.type === 'b2cStart' && !j.dryRun && !j.only && j.status !== 'error' && j.status !== 'cancelled').filter((j) => {
+    const sameFolder = j.mmdd === todayMmdd && Date.parse(j.createdAt) >= nowMs - 3 * 86400e3;
+    const sd0 = (j.result || j.partial || {}).shipDate, sd = /^\d{4}-\d{2}-\d{2}$/.test(sd0 || '') ? sd0 : null;
+    const lo = sd || (j.status !== 'done' ? j.shipFrom : null), hi = sd || (j.status !== 'done' ? (j.shipTo || j.shipFrom) : null);
+    const overlap = !!(lo && hi && from && to) && lo <= to && hi >= from;
+    return sameFolder || overlap;
+  });
+}
+/** 時段提醒：一天一次但已跑過 → 擋；同時段重複 → 只提醒；試跑不管 */
+function labelWarn(runs, label, dry) {
+  if (dry || !runs.length) return {};
+  if (!label) return { block: '今天已跑過一次，請選上午／中午／下午' };
+  if (runs.some((j) => (j.label || '') === label)) return { warn: `今天已經有一次「${label}」了，確定不是${['上午', '中午', '下午'].filter((x) => x !== label).join('或')}？` };
+  return {};
+}
+/* ---- end P1 UX ---- */
+const STEP_ICON = { todo: '⬜', run: '🔵', ok: '✅', warn: '⚠️', fail: '❌', skip: '➖', static: '' };
+function stepBar(cells, numbered) {
+  const chips = cells.map((c, i) => `<li class="st-${c.state}"${c.note ? ` title="${esc(c.note)}"` : ''}>${STEP_ICON[c.state] || ''}${numbered ? (i + 1) + '. ' : ' '}${esc(c.name)}</li>`).join('');
+  const notes = cells.filter((c) => c.state === 'warn' || c.state === 'fail').map((c) => `<div class="note${c.state === 'fail' ? ' bad' : ''}">${STEP_ICON[c.state]} ${esc(c.name)}${c.note ? '：' + esc(c.note) : ''}${c.next ? '\n→ 下一步：' + esc(c.next) : ''}</div>`).join('');
+  return `<ol class="steps">${chips}</ol>${notes}`;
+}
 $('mmdd').value = md(todayTW());
 $('shipFrom').value = todayTW(); $('shipTo').value = todayTW();
 $('shipFrom').onchange = () => { if ($('shipTo').value < $('shipFrom').value) $('shipTo').value = $('shipFrom').value; };
@@ -216,6 +303,23 @@ function fillRun1() {
   if (keep && list.some((c) => c.id === keep)) sel.value = keep;
 }
 $('ver').textContent = VERSION;
+$('steps1').innerHTML = stepBar(S1_STEPS.filter((n) => n !== '重拋單').map((name) => ({ name, state: 'static' })), true);
+$('steps2').innerHTML = stepBar(S2_STEPS.map(([name]) => ({ name, state: 'static' })), true);
+/* P1-2：試跑一眼看得出來（卡片黃底＋標籤、按鈕變黃、文字加【試跑】） */
+function applyDry() {
+  const txt = { 1: ['出貨開始', '【試跑】出貨開始'], 2: ['採購回報完成 → 開始第 2 段', '【試跑】開始第 2 段'] };
+  for (const n of [1, 2]) {
+    const on = $('dry' + n).checked;
+    $('card' + n).classList.toggle('dry', on); $('dryTag' + n).classList.toggle('hide', !on);
+    $('start' + n).classList.toggle('dry', on); $('start' + n).textContent = txt[n][on ? 1 : 0];
+  }
+}
+$('dry1').addEventListener('change', () => { applyDry(); updateActions(); });
+$('dry2').addEventListener('change', () => { applyDry(); updateActions(); });
+$('label').addEventListener('change', () => updateActions());
+$('shipFrom').addEventListener('change', () => updateActions());
+$('shipTo').addEventListener('change', () => updateActions());
+applyDry();
 $('windowDays').oninput = () => { wdEdited = true; updateActions(); };
 $('hctDate').oninput = () => updateActions();
 $('mmdd').oninput = () => updateActions();
@@ -259,12 +363,18 @@ function applyLocks() {
 function fieldNow() {
   return fieldErrors({ windowDays: $('windowDays').value, hctDate: isAdmin() ? $('hctDate').value : '', mmdd: $('mmdd').value, useMmdd: $('run1').value === '' });
 }
+function labelNow() {
+  const t = todayTW(), from = $('shipFrom').value || t, to = $('shipTo').value || from;
+  return labelWarn(sameDayRuns(lastJobs, Date.now(), md(t), from, to), $('label').value, $('dry1').checked);
+}
 function updateActions() {
   const errs = fieldNow();
   for (const k of ['windowDays', 'hctDate', 'mmdd']) { $(k).classList.toggle('bad', !!errs[k]); $('err_' + k).textContent = errs[k] || ''; }
   const field = (keys) => keys.filter((k) => errs[k]).map((k) => FIELD_NAMES[k]).join('、');
-  const why = (gate, keys) => blockReason({ user: !!user, allowed: can(gate), worker: W.state, field: field(keys) });
-  const r1 = why('start1', ['windowDays', 'hctDate']), r2 = why('start2', ['mmdd']), r3 = why('start2', []);   // 結案跟第 2 段同一個權限
+  const why = (gate, keys, flow) => blockReason({ user: !!user, allowed: can(gate), worker: W.state, field: field(keys), flow });
+  const lw = labelNow();   // P1-3：今天已跑過一次卻沒選時段 → 擋；同時段重複 → 只提醒
+  $('err_label').textContent = lw.block || lw.warn || ''; $('err_label').className = lw.block ? 'ferr' : 'fwarn';
+  const r1 = why('start1', ['windowDays', 'hctDate'], lw.block), r2 = why('start2', ['mmdd']), r3 = why('start2', []);   // 結案跟第 2 段同一個權限
   $('start1').disabled = !user || !can('start1') || !!r1; $('why1').textContent = r1 ? '⚠ ' + r1 : '';
   $('start2').disabled = !user || !can('start2') || !!r2; $('why2').textContent = r2 ? '⚠ ' + r2 : '';
   $('lockScan').disabled = !user || !can('start2') || !!r3; $('why3').textContent = r3 ? '⚠ ' + r3 : '';
@@ -343,6 +453,7 @@ $('start1').onclick = async () => {
   // 送出前再檢查一次（不只靠畫面停用）
   const errs = fieldErrors({ windowDays: $('windowDays').value, hctDate: isAdmin() ? $('hctDate').value : '' });
   if (Object.keys(errs).length) { updateActions(); return alert(Object.values(errs).join('\n')); }
+  const lw = labelNow(); if (lw.block) { updateActions(); return alert(lw.block); }
   const label = $('label').value, dry = $('dry1').checked, hctDate = isAdmin() ? $('hctDate').value.trim() : '';
   const windowDays = wdValue();
   if (!(windowDays >= 1 && windowDays <= 60)) return alert('抓取天數要是 1～60 的數字');
@@ -511,10 +622,11 @@ function renderAsk(j) {
 const stepIcon = (v) => !v ? '' : v.ok ? '✅' : '⚠';
 function renderStart(j) {
   const r = j.result || j.partial || {}; const st = r.steps || {};
-  let h = `<div class="card"><div class="row" style="justify-content:space-between"><b>① ${j.only === 'giftbox' ? '重跑禮盒＋採購單' : j.only === 'hct' ? '補上傳新竹' : '出貨開始'} 心茶${esc(r.mmdd || j.mmdd || '')}${j.label ? '（' + esc(j.label) + '）' : ''}${r.shipDate ? ' → 出廠日 ' + esc(r.shipDate.slice(5).replace('-', '/')) : (j.shipFrom && (j.shipFrom !== j.shipTo || md(j.shipFrom) !== j.mmdd) ? '（出廠日 ' + esc(j.shipFrom.slice(5).replace('-', '/')) + (j.shipTo !== j.shipFrom ? '～' + esc(j.shipTo.slice(5).replace('-', '/')) : '') + '）' : '')}${j.dryRun ? '（試跑）' : ''}</b>${statusPill(j)}</div>
+  let h = `<div class="card${j.dryRun ? ' dry' : ''}"><div class="row" style="justify-content:space-between"><b>① ${j.only === 'giftbox' ? '重跑禮盒＋採購單' : j.only === 'hct' ? '補上傳新竹' : '出貨開始'} 心茶${esc(r.mmdd || j.mmdd || '')}${j.label ? '（' + esc(j.label) + '）' : ''}${r.shipDate ? ' → 出廠日 ' + esc(r.shipDate.slice(5).replace('-', '/')) : (j.shipFrom && (j.shipFrom !== j.shipTo || md(j.shipFrom) !== j.mmdd) ? '（出廠日 ' + esc(j.shipFrom.slice(5).replace('-', '/')) + (j.shipTo !== j.shipFrom ? '～' + esc(j.shipTo.slice(5).replace('-', '/')) : '') + '）' : '')}${j.dryRun ? '<span class="tag-dry">試跑模式</span>' : ''}</b>${statusPill(j)}</div>
     <div class="sub">${esc(tw(j.createdAt))}　${esc(j.by || '')}　${esc(r.step || '')}</div>`;
   if (j.error) h += `<div class="note bad">❌ ${esc(j.error)}</div>`;
   h += renderAsk(j);
+  h += stepBar(stepsView1(j));
   const rows = [];
   const add = (k, txt) => { if (st[k]) rows.push(`<tr><td>${stepIcon(st[k])} ${esc(k)}</td><td>${st[k].ok ? txt(st[k]) : '<span style="color:var(--bad)">' + esc(st[k].error) + '</span>'}</td></tr>`); };
   add('BPM 總表', (v) => `${v.rows} 列`);
@@ -584,9 +696,10 @@ function renderShip(j) {
   const r = j.result || j.partial || {};
   const kids = (children[j.id] || []).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
   const printJob = kids.filter((k) => k.type === 'b2cPrint').pop(), confJob = kids.filter((k) => k.type === 'b2cConfirm').pop();
-  let h = `<div class="card"><div class="row" style="justify-content:space-between"><b>② 第 2 段 心茶${esc(r.mmdd || j.mmdd)}${r.shipDate ? ' → 出廠日 ' + esc(r.shipDate.slice(5).replace('-', '/')) : ''}${j.retryOnly ? '（只重傳無庫存）' : ''}${j.dryRun ? '（試跑）' : ''}</b>${statusPill(j)}</div>
+  let h = `<div class="card${j.dryRun ? ' dry' : ''}"><div class="row" style="justify-content:space-between"><b>② 第 2 段 心茶${esc(r.mmdd || j.mmdd)}${r.shipDate ? ' → 出廠日 ' + esc(r.shipDate.slice(5).replace('-', '/')) : ''}${j.retryOnly ? '（只重傳無庫存）' : ''}${j.dryRun ? '<span class="tag-dry">試跑模式</span>' : ''}</b>${statusPill(j)}</div>
     <div class="sub">${esc(tw(j.createdAt))}　${esc(j.by || '')}　${esc(r.step || '')}</div>`;
   if (j.error) h += `<div class="note bad">❌ ${esc(j.error)}</div>`;
+  h += stepBar(stepsView2(j));
   if (r.stockIn) {
     h += `<h3>入庫</h3>` + (r.stockIn.done.length ? r.stockIn.done.map((x) => `<div>PO-${esc(x.po)}：${esc(x.items.join('、'))}${x.dryRun ? '（試跑）' : ''}</div>`).join('') : '<div class="sub">沒有要入庫的品項</div>');
     if (r.stockIn.partial.length) h += `<div class="sub">還沒全部接收：${esc(r.stockIn.partial.map((x) => `PO-${x.po}（${x.notReceived.join('、')}）`).join('；'))}</div>`;
