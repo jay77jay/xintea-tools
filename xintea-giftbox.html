@@ -4,27 +4,27 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>心茶 出貨 禮盒製作每日增加數</title>
+<script>try { if (window.self !== window.top) document.documentElement.classList.add('embedded'); } catch (e) { document.documentElement.classList.add('embedded'); }</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@500;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
+  /* 2026-12-16 UX P2-1：底色、主色、字型統一成心茶工作台（淺灰底、藍色、黑體）；金色、藍灰等點綴色保留 */
   :root{
-    --cream:#F7F3EA;
-    --paper:#FFFDF8;
-    --ink:#2B2419;
-    --ink-soft:#6B6152;
-    --moss:#4A5D3A;
-    --moss-dark:#37452B;
+    --cream:#f6f7f9;
+    --paper:#ffffff;
+    --ink:#1d2329;
+    --ink-soft:#66707a;
+    --moss:#2b6cb0;
+    --moss-dark:#1f5590;
     --gold:#C9853B;
     --gold-soft:#F0DFC0;
     --green-pos:#5C7A45;
     --green-pos-bg:#EAF0E2;
     --rust-neg:#B5533A;
     --rust-neg-bg:#F7E7E1;
-    --line:#E4DCC9;
+    --line:#e3e6ea;
     --baseline-bg:#FBF0DA;
     --info:#3E6B78;
     --info-bg:#E6EEF0;
@@ -34,7 +34,7 @@
     margin:0;
     background:var(--cream);
     color:var(--ink);
-    font-family:'Noto Sans TC',sans-serif;
+    font-family:-apple-system,"Microsoft JhengHei","Noto Sans TC",sans-serif;
     padding:32px 20px 80px;
   }
   .wrap{max-width:1180px;margin:0 auto;}
@@ -56,7 +56,7 @@
     margin-bottom:6px;
   }
   h1{
-    font-family:'Noto Serif TC',serif;
+    font-family:inherit;
     font-weight:700;
     font-size:28px;
     margin:0;
@@ -73,7 +73,7 @@
     box-shadow:0 1px 2px rgba(43,36,25,0.04);
   }
   .card h2{
-    font-family:'Noto Serif TC',serif;
+    font-family:inherit;
     font-size:16px;
     margin:0 0 14px;
     color:var(--moss-dark);
@@ -193,7 +193,7 @@
     padding:16px 18px;
   }
   .stat .label{font-size:12px;color:var(--ink-soft);margin-bottom:6px;}
-  .stat .value{font-family:'Noto Serif TC',serif;font-size:26px;font-weight:700;color:var(--moss-dark);}
+  .stat .value{font-family:inherit;font-size:26px;font-weight:700;color:var(--moss-dark);}
   .stat .value.pos{color:var(--green-pos);}
   .stat .value.neg{color:var(--rust-neg);}
   .stat .sub{font-size:11.5px;color:var(--ink-soft);margin-top:4px;}
@@ -287,7 +287,7 @@
   }
   .hero-label{color:#DCE6D2;font-size:14px;font-weight:500;margin-bottom:8px;}
   .hero-number{
-    font-family:'Noto Serif TC',serif;
+    font-family:inherit;
     font-size:64px;
     font-weight:700;
     color:#fff;
@@ -313,7 +313,7 @@
   }
   .hero-sub-label{color:#DCE6D2;font-size:12.5px;margin-bottom:6px;}
   .hero-sub-number{
-    font-family:'Noto Serif TC',serif;
+    font-family:inherit;
     font-size:32px;
     font-weight:700;
     color:#fff;
@@ -367,16 +367,16 @@
     border-top:1px solid var(--gold-soft);
   }
   .hold-alert-row:first-of-type{border-top:none;}
-  .hold-alert-sku{font-family:'Noto Serif TC',serif;font-weight:700;font-size:22px;color:var(--ink);}
+  .hold-alert-sku{font-family:inherit;font-weight:700;font-size:22px;color:var(--ink);}
   .hold-alert-name{font-size:14px;color:var(--ink-soft);flex:1;}
-  .hold-alert-qty{font-family:'Noto Serif TC',serif;font-weight:700;font-size:22px;color:var(--gold);}
+  .hold-alert-qty{font-family:inherit;font-weight:700;font-size:22px;color:var(--gold);}
   .neg-alert-stock-form input{
     width:50px;padding:3px 6px;border:1px solid var(--line);border-radius:6px;font-family:inherit;font-size:12px;text-align:right;
   }
   .neg-alert-stock-form button{padding:3px 10px;font-size:11.5px;}
-  .neg-alert-sku{font-family:'Noto Serif TC',serif;font-weight:700;font-size:22px;color:var(--ink);}
+  .neg-alert-sku{font-family:inherit;font-weight:700;font-size:22px;color:var(--ink);}
   .neg-alert-name{font-size:14px;color:var(--ink-soft);flex:1;}
-  .neg-alert-qty{font-family:'Noto Serif TC',serif;font-weight:700;font-size:22px;color:var(--rust-neg);}
+  .neg-alert-qty{font-family:inherit;font-weight:700;font-size:22px;color:var(--rust-neg);}
 
   .change-alert{
     background:#fff;
@@ -413,7 +413,7 @@
   .change-alert-head{
     display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:4px;
   }
-  .change-alert-order{font-family:'Noto Serif TC',serif;font-weight:700;font-size:17px;color:var(--ink);}
+  .change-alert-order{font-family:inherit;font-weight:700;font-size:17px;color:var(--ink);}
   .change-alert-meta{font-size:11.5px;color:var(--ink-soft);}
   .change-alert-diff{font-size:13px;color:var(--ink);line-height:1.6;}
   .change-alert-diff .sku{font-weight:700;}
@@ -442,7 +442,7 @@
     box-shadow:0 8px 30px rgba(0,0,0,0.2);
   }
   .modal-title{
-    font-family:'Noto Serif TC',serif;
+    font-family:inherit;
     font-weight:700;
     font-size:17px;
     color:var(--moss-dark);
@@ -459,7 +459,7 @@
   body.locked .wrap > .card{display:none;}
   /* 用料統計（核心程式與現場版「心茶 用料統計」共用） */
   .st-hint{color:var(--ink-soft);font-size:12.5px;line-height:1.6;margin-bottom:10px;}
-  .st-h{font-size:15px;margin:22px 0 8px;color:var(--moss-dark);font-family:'Noto Serif TC',serif;}
+  .st-h{font-size:15px;margin:22px 0 8px;color:var(--moss-dark);font-family:inherit;}
   .st-h4{font-size:14px;margin:18px 0 6px;}
   .st-row{display:flex;flex-wrap:wrap;gap:14px;margin-bottom:12px;}
   .st-f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--ink-soft);}
@@ -472,6 +472,13 @@
   .st-t td.n,.st-t th.n{text-align:right;font-variant-numeric:tabular-nums;}
   .st-scroll{overflow-x:auto;}
   .mat-adv summary{cursor:pointer;font-weight:700;}
+  footer.ver-foot{text-align:center;font-size:11px;color:var(--ink-soft);padding:16px 12px 0;}
+  .embed-only{display:none;}
+  /* 2026-12-16 UX P2：嵌在心茶工作台裡時，標題區與登入交給外框，第一屏直接是 ① 上傳今日訂單 */
+  html.embedded header{display:none;}
+  html.embedded body{padding-top:12px;}
+  html.embedded .embed-only{display:inline;}
+  html.embedded #login-btn, html.embedded .no-embed{display:none;}
 
 </style>
 </head>
@@ -483,12 +490,11 @@
       <div class="eyebrow">心茶 · 出貨</div>
       <h1>禮盒製作每日增加數</h1>
       <div class="subtitle">逐日上傳「廠商訂單確認」總表，自動排除已刪除/結案訂單與均茂免製作品項，依料號計算每日應增加製作的禮盒數</div>
-      <div class="version-tag" id="version-tag"></div>
     </div>
     <div class="who" id="who"></div>
   </header>
   <div class="sys-bar demo" id="demo-bar" style="display:none;">試用模式：不是從正式網址開啟，資料只存在這台電腦的瀏覽器裡。正式版請開 https://jay77jay.github.io/xintea-tools/xintea-giftbox.html</div>
-  <div class="sys-bar info" id="login-bar" style="display:none;">請先用公司 Google 帳號登入，資料存在雲端資料庫，多台電腦看到的是同一份。<button class="btn-primary" id="login-btn">Google 登入</button></div>
+  <div class="sys-bar info" id="login-bar" style="display:none;"><span class="no-embed">請先用公司 Google 帳號登入，資料存在雲端資料庫，多台電腦看到的是同一份。</span><span class="embed-only">請按上方「Google 登入」，登入後這裡會自動顯示。</span><button class="btn-primary" id="login-btn">Google 登入</button></div>
   <div class="sys-bar info" id="load-bar" style="display:none;"></div>
   <div class="sys-bar err" id="err-bar" style="display:none;"></div>
 
@@ -841,6 +847,7 @@
     </div>
   </div>
 
+  <footer class="ver-foot" id="ver-foot"></footer>
 </div>
 
 <!-- 列印用版面：故意放在 .wrap 外面（跟它同層、不是巢狀在裡面）——如果放在 .wrap 裡面，
@@ -859,6 +866,8 @@
 <script>
 // ============================================================
 // 版本紀錄（每次有邏輯或功能異動，記得在這裡加一行＋更新 APP_VERSION）
+// v1.23.0（2026-12-16）：外觀統一成心茶工作台（淺灰底、藍色主色、黑體，不再載 Google Fonts）；嵌在工作台裡時藏標題區、
+//                        登入交給外框；版本號移到頁面最底部。計算邏輯與資料都沒改。
 // v1.22.0（2026-11-23）：★重拋單不再重複請購。11/23 #20261108143031221：心茶把 -1 標「訂單刪除」、重開 -2「新增」（A020011×150，
 //                        內容沒變），帳本只認 key，-2 被當成全新訂單整筆請購、-1 又算成減少進紅框 → 多請購 150。
 //                        現在算過的 key 被刪除時留「墓碑」（單號去掉尾巴英文字母＋料號），之後同單號同料號的新 key 先拿墓碑抵，
@@ -1020,8 +1029,8 @@
 //                        忽略原因下拉選單、紅框警示掃描全部歷史快照
 // v1.0.0：初始版本（新增/異動/刪除/結案判斷、均茂排除、SG採購單匯出、全品項健康檢查）
 // ============================================================
-const APP_VERSION = 'v1.22.0';
-const APP_VERSION_DATE = '2026-11-23';
+const APP_VERSION = 'v1.23.0';
+const APP_VERSION_DATE = '2026-12-16';
 console.log(`心茶 出貨 禮盒製作每日增加數 ${APP_VERSION}（${APP_VERSION_DATE}）`);
 
 const STORAGE_KEY = 'xincha-giftbox-snapshots';
@@ -4572,8 +4581,8 @@ async function startLoad(){
 }
 
 (function init(){
-  const versionTagEl = document.getElementById('version-tag');
-  if (versionTagEl) versionTagEl.textContent = `工具版本 ${APP_VERSION}（${APP_VERSION_DATE}）`;
+  const verFoot = document.getElementById('ver-foot');   // 2026-12-16 UX P2-4：版本放最底部
+  if (verFoot) verFoot.textContent = `版本 ${APP_VERSION}（${APP_VERSION_DATE}）`;
   if (DEMO){
     sysBar('demo-bar', document.getElementById('demo-bar').textContent);
     startLoad();

@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>心茶工作台</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 <style>
   :root { --line:#e3e6ea; --ink:#1d2329; --sub:#66707a; --pri:#2b6cb0; }
   * { box-sizing: border-box; }
@@ -21,6 +23,32 @@
   .ver { font-size:11px; color:var(--sub); }
   #note { flex:none; display:none; background:#fff8e1; color:#7a5b00; font-size:13px; padding:6px 12px; border-bottom:1px solid #f0e0a8; }
   #note.on { display:block; }
+  .acct { display:flex; align-items:center; gap:8px; margin-left:auto; }
+  #hubWho { font-size:12px; color:var(--sub); max-width:140px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #hubLogin { font:inherit; font-size:13px; border:0; border-radius:8px; padding:7px 12px; background:var(--pri); color:#fff; cursor:pointer; white-space:nowrap; }
+  #hubLogin.out { background:#eef1f4; color:var(--ink); }
+  nav a .short { display:none; }
+  /* 平板／窄桌機：分頁改短字，四個都放得下（不用橫向捲動） */
+  @media (min-width: 640px) and (max-width: 1023px) {
+    nav a .full { display:none; }
+    nav a .short { display:inline; margin-left:4px; }
+    nav { gap:4px; }
+    nav a { padding:8px 9px; }
+    #pop { font-size:11px; }
+  }
+  /* 2026-12-16 UX P2-2：手機（640px 以下）分頁改到底部固定，四個都看得到 */
+  @media (max-width: 639px) {
+    header { padding:6px 10px; gap:6px; }
+    header h1 { font-size:15px; }
+    nav { position:fixed; left:0; right:0; bottom:0; z-index:10; background:#fff; border-top:1px solid var(--line); gap:0; overflow:visible;
+      padding:4px 4px calc(4px + env(safe-area-inset-bottom)); }
+    nav a { flex:1; display:flex; flex-direction:column; align-items:center; gap:2px; background:none; padding:6px 2px; font-size:12px; border-radius:8px; }
+    nav a.on { background:#e6f0fb; color:var(--pri); }
+    nav a .ico { font-size:20px; line-height:1; }
+    nav a .full { display:none; }
+    nav a .short { display:block; }
+    body { padding-bottom:calc(62px + env(safe-area-inset-bottom)); }
+  }
   .offline { position:absolute; inset:0; display:none; align-items:center; justify-content:center; padding:16px; background:#f6f7f9; }
   .offline.on { display:flex; }
   .offline .box { background:#fff; border:1px solid var(--line); border-radius:12px; padding:24px 20px; max-width:420px; width:100%; text-align:center; }
@@ -35,23 +63,24 @@
   <h1>🍵 心茶工作台</h1>
   <nav id="nav"></nav>
   <a id="pop" target="_blank" rel="noopener">↗ 單獨開啟這頁</a>
+  <div class="acct"><span id="hubWho"></span><button id="hubLogin">Google 登入</button></div>
 </header>
 <div id="note"></div>
 <div id="frames"></div>
 <script>
 // 整合入口：三個工具原本的網址都照常可用（QR 碼、書籤不用改），這裡用分頁把它們放在一起。
 // 每個分頁第一次點開才載入，之後切換不重新載入（填到一半的資料不會不見）。
-const VERSION = 'xintea-hub-2026-12-16-1';
+const VERSION = 'xintea-hub-2026-12-16-2';
 // 2026-12-08：加「出貨比對」＝公司電腦本機的 shipment.html（start-shipment.bat 開的 localhost:8080），
 // 只有那台電腦能開；手機或別台電腦會是空白，上方黃條說明。第一次在這個分頁裡要再登入一次 Google
 // （嵌在工作台裡的頁面，瀏覽器不跟單獨開的分頁共用登入）。
 const TABS = [
-  { id: 'ship',    name: '🚚 B2C 出貨',    url: 'xintea-ship.html' },
-  { id: 'match',   name: '🔍 出貨比對',    url: 'http://localhost:8080/shipment.html',
+  { id: 'ship',    name: '🚚 B2C 出貨',    short: '出貨', url: 'xintea-ship.html' },
+  { id: 'match',   name: '🔍 出貨比對',    short: '比對', url: 'http://localhost:8080/shipment.html',
     probe: 'http://localhost:8080',   // 2026-12-16 UX P1-4：先確認公司電腦的出貨比對服務連得到，連不到就顯示大卡片
     note: '第一次在這裡開，要再按一次 Google 登入；畫面空白就按右上「↗ 單獨開啟這頁」。' },
-  { id: 'b2b',     name: '📦 B2B 生產回報', url: 'xintea-b2b.html' },
-  { id: 'giftbox', name: '🎁 禮盒・用料',   url: 'xintea-giftbox.html' },
+  { id: 'b2b',     name: '📦 B2B 生產回報', short: 'B2B', url: 'xintea-b2b.html' },
+  { id: 'giftbox', name: '🎁 禮盒每日增加數', short: '禮盒', url: 'xintea-giftbox.html' },
 ];
 const nav = document.getElementById('nav'), box = document.getElementById('frames'), pop = document.getElementById('pop'), note = document.getElementById('note');
 const frames = {};
@@ -60,7 +89,11 @@ const qs = new URLSearchParams(location.search);
 if (qs.get('po')) TABS.find((x) => x.id === 'b2b').url ='xintea-b2b.html?po=' + encodeURIComponent(qs.get('po'));
 
 TABS.forEach((t) => {
-  const a = document.createElement('a'); a.href = '#' + t.id; a.textContent = t.name; a.dataset.id = t.id; nav.appendChild(a);
+  const a = document.createElement('a'); a.href = '#' + t.id; a.dataset.id = t.id; a.title = t.name;
+  const ico = t.name.split(' ')[0], rest = t.name.slice(ico.length + 1);
+  a.innerHTML = '<span class="ico"></span><span class="full"></span><span class="short"></span>';
+  a.querySelector('.ico').textContent = ico; a.querySelector('.full').textContent = ' ' + rest; a.querySelector('.short').textContent = t.short;
+  nav.appendChild(a);
 });
 /* ---- probeLocal ---- */
 // 公司電腦的出貨比對服務連不連得到：先讀 /agent/ping（server.js 有開放 jay77jay.github.io 讀），
@@ -119,6 +152,27 @@ window.addEventListener('hashchange', () => show(location.hash.slice(1)));
 let first = location.hash.slice(1);
 if (!first) { if (qs.get('po')) first = 'b2b'; else { try { first = localStorage.getItem('xintea-hub-tab') || ''; } catch (e) {} } }
 show(first || 'ship');
+
+/* 2026-12-16 UX P2-1：在外框登入一次就好。三頁跟外框同網域，Firebase 登入存在同一個瀏覽器資料庫，
+   這裡登入／登出，嵌在裡面的頁面約 1 秒內跟著變。外框只登入，不讀寫任何資料。 */
+firebase.initializeApp({
+  apiKey: "AIzaSyBmb_51Pq-QatHwKkcrNlKw0B6e8YmKAsw",
+  authDomain: "ezfun-warehouse-billing.firebaseapp.com",
+  projectId: "ezfun-warehouse-billing",
+  storageBucket: "ezfun-warehouse-billing.firebasestorage.app",
+  messagingSenderId: "175590672953",
+  appId: "1:175590672953:web:6304ddce7b45b191529be8"
+});
+const hubAuth = firebase.auth(), hubBtn = document.getElementById('hubLogin'), hubWho = document.getElementById('hubWho');
+let hubUser = null;
+hubBtn.onclick = () => hubUser ? hubAuth.signOut()
+  : hubAuth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch((e) => { if (e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') alert('登入失敗：' + e.message); });
+hubAuth.onAuthStateChanged((u) => {
+  hubUser = u;
+  hubWho.textContent = u ? (u.displayName || u.email) : '';
+  hubBtn.textContent = u ? '登出' : 'Google 登入';
+  hubBtn.classList.toggle('out', !!u);
+});
 if (!location.hash) history.replaceState(null, '', '#' + (TABS.find((x) => x.id === first) || TABS[0]).id);
 </script>
 </body>

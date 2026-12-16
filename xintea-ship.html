@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>心茶 B2C 出貨控制台</title>
+<script>try { if (window.self !== window.top) document.documentElement.classList.add('embedded'); } catch (e) { document.documentElement.classList.add('embedded'); }</script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
@@ -57,6 +58,10 @@
   .tag-dry { display:inline-block; background:#f5c518; color:#4a3b00; font-size:12px; padding:1px 8px; border-radius:99px; margin-left:6px; font-weight:600; vertical-align:middle; }
   .tag-dry.hide { display:none; }
   button.dry { background:#c98f00; }
+  footer.ver { text-align:center; font-size:11px; color:var(--sub); padding:16px 12px 24px; }
+  /* 2026-12-16 UX P2：嵌在心茶工作台裡時，大標題、登入鈕、名字交給外框 */
+  html.embedded header h1, html.embedded #loginBtn, html.embedded #who { display:none; }
+  html.embedded header { padding:8px 12px; }
 </style>
 </head>
 <body>
@@ -69,7 +74,6 @@
   <div class="card">
     <div class="row" style="justify-content:space-between">
       <div>工作程式：<span id="worker" class="pill">⚪ 未登入（登入後才能查看）</span></div>
-      <div class="sub" id="ver"></div>
     </div>
     <div class="sub" style="margin-top:6px">按鈕只是送出工作；實際由公司電腦上的「B2B 工作程式」執行（那台電腦要開著，B2B 工作程式和本機出貨服務都要開）。</div>
   </div>
@@ -140,6 +144,7 @@
     </div>
   </section>
 </main>
+<footer class="ver">版本 <span id="ver"></span></footer>
 
 <script>
 const firebaseConfig = {
@@ -150,7 +155,7 @@ const firebaseConfig = {
   messagingSenderId: "175590672953",
   appId: "1:175590672953:web:6304ddce7b45b191529be8"
 };
-const VERSION = 'xintea-ship-2026-12-16-2';
+const VERSION = 'xintea-ship-2026-12-16-3';
 firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth(), db = firebase.firestore();
 const COL = 'xintea_b2b_jobs';

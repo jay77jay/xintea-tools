@@ -4,27 +4,28 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <title>心茶B2B 生產回報</title>
+<script>try { if (window.self !== window.top) document.documentElement.classList.add('embedded'); } catch (e) { document.documentElement.classList.add('embedded'); }</script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
 <script src="screen-relay.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
-:root{--g:#1f7a4d;--g2:#e8f4ee;--bd:#dcdfe3;--mut:#6b7280;--warn:#fff4e0;--err:#fdecea;--red:#c62828;--org:#e67e22;--org2:#fff3e6}
+:root{--pri:#2b6cb0;--g:#1f7a4d;--g2:#e8f4ee;--bd:#dcdfe3;--mut:#6b7280;--warn:#fff4e0;--err:#fdecea;--red:#c62828;--org:#e67e22;--org2:#fff3e6}
 *{box-sizing:border-box}
 body{margin:0;font-family:"Microsoft JhengHei","PingFang TC",system-ui,sans-serif;background:#f4f5f7;color:#1f2328;font-size:15px}
-header{background:var(--g);color:#fff;padding:10px 14px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:5}
+header{background:#fff;color:#1d2329;border-bottom:1px solid var(--bd);padding:10px 14px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:5}
 header h1{font-size:17px;margin:0;flex:1}
-header .who{font-size:12px;opacity:.9}
+header .who{font-size:12px;color:var(--mut)}
 nav{display:flex;background:#fff;border-bottom:1px solid var(--bd);position:sticky;top:44px;z-index:4}
 nav button{flex:1;border:0;background:none;padding:11px 4px;font-size:15px;color:var(--mut);border-bottom:3px solid transparent}
-nav button.on{color:var(--g);border-bottom-color:var(--g);font-weight:700}
+nav button.on{color:var(--pri);border-bottom-color:var(--pri);font-weight:700}
 main{max-width:980px;margin:0 auto;padding:12px}
 .card{background:#fff;border:1px solid var(--bd);border-radius:10px;padding:14px;margin-bottom:12px}
 .demo{background:var(--warn);border:1px solid #f0c36d;border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:13px}
 input,select,textarea{font-size:16px;padding:9px;border:1px solid #bbb;border-radius:8px;width:100%;font-family:inherit}
-button.btn{border:0;border-radius:8px;padding:10px 16px;font-size:15px;background:var(--g);color:#fff;cursor:pointer}
-button.btn.ghost{background:#fff;color:var(--g);border:1px solid var(--g)}
+button.btn{border:0;border-radius:8px;padding:10px 16px;font-size:15px;background:var(--pri);color:#fff;cursor:pointer}
+button.btn.ghost{background:#fff;color:var(--pri);border:1px solid var(--pri)}
 button.btn.gray{background:#eef0f2;color:#333}
 button.btn.red{background:var(--red)}
 button.btn:disabled{opacity:.5}
@@ -60,7 +61,7 @@ button.btn:disabled{opacity:.5}
 .meta b{color:#1f2328;font-size:13px}
 .sortbar{display:flex;gap:6px;margin-top:10px;align-items:center;flex-wrap:wrap}
 .sortbar button{border:1px solid var(--bd);background:#fff;border-radius:16px;padding:6px 12px;font-size:14px;cursor:pointer}
-.sortbar button.on{background:var(--g);color:#fff;border-color:var(--g)}
+.sortbar button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
 h2{font-size:17px;margin:4px 0 10px}
 h3{font-size:15px;margin:14px 0 8px}
 .lines .ln{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #eee}
@@ -119,13 +120,20 @@ tr.det td{background:#fbfbfc;font-size:13px;color:#444}
 body:has(#staleBar:not(.hidden)){padding-bottom:110px}
 #staleBar span{flex:1}
 #staleBar button{background:#fff;color:var(--red);flex:none;font-weight:700}
+footer.ver{text-align:center;font-size:11px;color:var(--mut);padding:16px 12px 24px}
+.embed-only{display:none}
+/* 2026-12-16 UX P2：嵌在心茶工作台裡時，標題列與登入交給外框 */
+html.embedded header{display:none}
+html.embedded nav{top:0}
+html.embedded .embed-only{display:block}
+html.embedded #btnLogin,html.embedded .no-embed{display:none}
 </style>
 </head>
 <body>
 <header><h1>心茶B2B 生產回報</h1><span class="who" id="who"></span></header>
 <nav id="nav">
   <button data-v="report" class="on">完成回報</button>
-  <button data-v="mat">用料</button>
+  <button data-v="mat">B2B 用料</button>
   <button data-v="month">月底清單</button>
   <button data-v="admin">管理</button>
 </nav>
@@ -133,7 +141,8 @@ body:has(#staleBar:not(.hidden)){padding-bottom:110px}
   <div id="demoBar" class="demo hidden">試用模式：資料只存在這個瀏覽器，重新整理會還原成範例資料。正式版網址：jay77jay.github.io/xintea-tools/xintea-b2b.html</div>
   <div id="login" class="card hidden">
     <h2>請先登入</h2>
-    <p class="mut">使用公司 Google 帳號登入後才能回報。</p>
+    <p class="mut no-embed">使用公司 Google 帳號登入後才能回報。</p>
+    <p class="embed-only">請按上方「Google 登入」，登入後這裡會自動顯示。</p>
     <button class="btn" id="btnLogin">Google 登入</button>
   </div>
   <section id="v-report"></section>
@@ -141,13 +150,15 @@ body:has(#staleBar:not(.hidden)){padding-bottom:110px}
   <section id="v-month" class="hidden"></section>
   <section id="v-admin" class="hidden"></section>
 </main>
+<footer class="ver" id="verFoot"></footer>
 <div id="staleBar" class="hidden"><span id="staleTxt"></span><button class="btn" id="staleReload">重新整理</button></div>
 <script>
 /* =========================================================
    心茶B2B 生產回報  xintea-b2b.html
    ★★★ 可調整設定 ★★★
    ========================================================= */
-const APP_VERSION = 'v2026-12-16-1';
+const APP_VERSION = 'v2026-12-16-2';
+document.getElementById('verFoot').textContent = '版本 ' + APP_VERSION;   // 2026-12-16 UX P2-4：版本放最底部
 const COL_PO = 'xintea_b2b_po';                        // ★★★ Firestore 集合
 const BOX_TYPES = [                                    // ★★★ 箱型按鈕（順序即畫面順序）
   // 2026-11-24 Jay：只放包材。黑貓、LALA 是物流（配送單已有資料），算進來會虛增訂單處理費 → 拿掉；包材加 B01。
@@ -1103,7 +1114,7 @@ function matWaitHtml(){
 }
 function renderMat(){
   const el = $('v-mat');
-  el.innerHTML = `<div class="card"><h2>目前總需要用料（茶點、茶包）</h2>
+  el.innerHTML = `<div class="card"><h2>B2B 目前總需要用料（茶點、茶包）</h2>
     <p class="mut" style="margin-top:0">BOM 來源：${esc(BOM_SRC)}。只算還沒做的盒數；分批回報做好的會自動扣掉。有下載生產單的用生產單實際用料（含客製改料），還沒有的先用 BOM 估算。</p>
     <div class="row"><div><label class="mut">最早到貨日在這天以前（空白＝全部）</label><input type="date" id="mTo"></div>
     <div><label class="mut">顯示</label><select id="mGrp"><option value="all">全部</option><option value="餅乾">只看茶點（餅乾類）</option><option value="茶包">只看茶包</option></select></div></div>
