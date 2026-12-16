@@ -41,6 +41,9 @@
   .hide { display:none; }
   .shot { max-width:100%; border:1px solid var(--line); border-radius:8px; margin-top:6px; }
   .lock { font-size:12px; color:var(--warn); }
+  .why { font-size:13px; color:var(--warn); margin-top:6px; }
+  .ferr { font-size:12px; color:var(--bad); }
+  input.bad { border-color:var(--bad); background:#fff7f6; }
 </style>
 </head>
 <body>
@@ -52,7 +55,7 @@
 <main>
   <div class="card">
     <div class="row" style="justify-content:space-between">
-      <div>工作程式：<span id="worker" class="pill">讀取中</span></div>
+      <div>工作程式：<span id="worker" class="pill">⚪ 未登入（登入後才能查看）</span></div>
       <div class="sub" id="ver"></div>
     </div>
     <div class="sub" style="margin-top:6px">按鈕只是送出工作；實際由公司電腦上的「B2B 工作程式」執行（那台電腦要開著，B2B 工作程式和本機出貨服務都要開）。</div>
@@ -66,18 +69,20 @@
         <label>時段 <select id="label"><option value="">（一天一次）</option><option>上午</option><option>中午</option><option>下午</option></select></label>
         <label class="sub"><input type="checkbox" id="dry1"> 試跑（只下載、檢查，不動 BPM／SG／新竹／禮盒）</label>
       </div>
+      <div id="err_windowDays" class="ferr" style="margin:-6px 0 8px"></div>
       <div class="row" style="margin-bottom:10px">
         <label>最早可出廠日 從 <input type="date" id="shipFrom"></label>
         <label>到 <input type="date" id="shipTo"></label>
         <span class="sub">平常兩個都是今天；旺季提早包裝就把「到」往後選。一次只會做一個出廠日，抓到不只一天會先問你。</span>
       </div>
-      <details class="sub" style="margin-bottom:10px"><summary>進階</summary>
-        <div class="row" style="margin-top:6px">新竹出貨日期（測試用，平常留空）<input type="text" id="hctDate" placeholder="2026/11/22" style="width:120px"></div>
+      <details id="hctRow" class="sub hide" style="margin-bottom:10px"><summary>進階（管理者）</summary>
+        <div class="row" style="margin-top:6px">新竹出貨日期（測試用，平常留空）<input type="text" id="hctDate" placeholder="留空＝自動用出廠日" style="width:170px"></div>
+        <div id="err_hctDate" class="ferr"></div>
       </details>
       <button id="start1" class="big" disabled>出貨開始</button>
+      <div id="why1" class="why"></div>
       <div class="sub" id="wdHint" style="margin-top:6px"></div>
       <div class="sub" style="margin-top:8px">依序：BPM 總表 → 禮盒增加數 → 建 SG 採購單並列印（同仁可以開始做）→ 物流表 → 批次確認 → 整單 → 新竹上傳與託運單 → Drive 抓今天的 PDF。<br>同一天第二次以後的通知請選時段（上午／中午／下午）。<br>資料夾：先用今天的「心茶MMDD」；今天的資料夾已經是別的出廠日，就改用出廠日命名（例 下午包 12/1 → 心茶1201）。新竹出貨日期＝出廠日。</div>
-      <div id="lock1" class="lock"></div>
     </div>
 
     <div class="card">
@@ -88,19 +93,20 @@
         <label class="sub"><input type="checkbox" id="retry2"> 只重傳無庫存（不傳新的 SG出）</label>
       </div>
       <details class="sub" style="margin-bottom:10px"><summary>進階</summary>
-        <div class="row" style="margin-top:6px"><label>直接打資料夾 MMDD（選單選「用這裡的 MMDD」才會用）<input type="text" id="mmdd" maxlength="4" style="width:80px"></label></div>
+        <div class="row" style="margin-top:6px"><label>直接打資料夾 MMDD（選單選「用這裡的 MMDD」才會用）<input type="text" id="mmdd" maxlength="4" inputmode="numeric" style="width:80px"></label></div>
+        <div id="err_mmdd" class="ferr"></div>
       </details>
       <button id="start2" class="big green" disabled>採購回報完成 → 開始第 2 段</button>
+      <div id="why2" class="why"></div>
       <div class="sub" style="margin-top:8px">依序：SG 入庫 → SG出 上傳（含無庫存舊單）→ 拆可出貨／無庫存 → 託運單裁切 → 比對 → 產生列印檔。做完停下來等「送印」、「確認出貨」。<br>「只重傳無庫存」：新接收入庫、要補無庫存單時用，只把無庫存資料夾的單重傳，當成新的一批。</div>
-      <div id="lock2" class="lock"></div>
     </div>
 
     <div class="card">
       <h2>③ 結案已入庫的 B2C 採購單</h2>
       <div class="sub" style="margin-bottom:10px">第 2 段入庫完會自動把「全部接收、全部入庫」的心茶B2C 採購單標記為已完成。這裡是補做：掃全部還沒標記完成的，先列清單，你按確認才標記（不能復原）。收不滿或沒入完的只列出來，請到 SG 手動處理。B2B 採購單不在這裡，由 B2B 回報系統自動處理。</div>
       <button id="lockScan" class="sec" disabled>🔒 掃描可以結案的採購單</button>
+      <div id="why3" class="why"></div>
       <div id="lockBox"></div>
-      <div id="lock3" class="lock"></div>
     </div>
 
     <div id="jobs"></div>
@@ -128,7 +134,7 @@ const firebaseConfig = {
   messagingSenderId: "175590672953",
   appId: "1:175590672953:web:6304ddce7b45b191529be8"
 };
-const VERSION = 'xintea-ship-2026-12-14-1';
+const VERSION = 'xintea-ship-2026-12-16-1';
 firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth(), db = firebase.firestore();
 const COL = 'xintea_b2b_jobs';
@@ -146,6 +152,43 @@ const tw = (iso) => iso ? new Date(iso).toLocaleString('zh-TW', { hour12: false,
 /** 台灣今天 YYYY-MM-DD（不用 toISOString：那是 UTC，早上 8 點前會變成昨天） */
 function todayTW() { return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
 const md = (ymd) => ymd.slice(5, 7) + ymd.slice(8, 10);
+
+/* ---- P0 UX 純函式 ---- */
+// UX 優化規格 P0（2026-12-16）：工作程式狀態、欄位檢查、按鈕停用原因。tests/test-ship-ux.js 會測
+const WORKER_OFF_MIN = 5;   // 超過幾分鐘沒心跳算離線（心跳偶爾晚一點，不要太緊）
+/** 工作程式狀態：na 未登入／loading 讀取中／unknown 讀不到／off 離線／ok 可以用 */
+function workerView(loggedIn, loaded, w, nowMs, timedOut) {
+  if (!loggedIn) return { state: 'na', text: '⚪ 未登入（登入後才能查看）', cls: '' };
+  if (!loaded) return timedOut ? { state: 'unknown', text: '讀不到狀態，請重新整理', cls: 'warn' } : { state: 'loading', text: '讀取中…', cls: '' };
+  const age = w && w.at ? (nowMs - new Date(w.at).getTime()) / 60000 : NaN;
+  if (!(age >= -5)) return { state: 'off', text: '🔴 離線（從沒連線過）', cls: 'bad' };
+  if (age < WORKER_OFF_MIN) return { state: 'ok', text: `🟢 可以用${w.version ? '（' + w.version + '）' : ''}`, cls: 'ok' };
+  const m = Math.round(age), ago = m < 60 ? `${m} 分鐘` : m < 1440 ? `${Math.floor(m / 60)} 小時` : `${Math.floor(m / 1440)} 天`;
+  return { state: 'off', text: `🔴 離線（最後連線 ${ago}前）`, cls: 'bad' };
+}
+function validYMD(y, m, d) { return m >= 1 && m <= 12 && d >= 1 && d <= new Date(Date.UTC(y, m, 0)).getUTCDate(); }
+/** 欄位檢查：回傳 { 欄位 id: 錯誤說明 }，沒錯就是空物件 */
+function fieldErrors(f) {
+  const e = {};
+  const wd = String(f.windowDays ?? '').trim();
+  if (wd && !(/^\d+$/.test(wd) && +wd >= 1 && +wd <= 60)) e.windowDays = '抓未來幾天：要填 1～60 的整數（留空＝沿用上一次的天數）';
+  const hd = String(f.hctDate ?? '').trim();
+  if (hd) { const m = hd.match(/^(\d{4})\/(\d{2})\/(\d{2})$/); if (!m || !validYMD(+m[1], +m[2], +m[3])) e.hctDate = '新竹出貨日期：要像 2026/12/16 這樣的日期，或留空'; }
+  if (f.useMmdd) { const m = String(f.mmdd ?? '').trim().match(/^(\d{2})(\d{2})$/); if (!m || !validYMD(2024, +m[1], +m[2])) e.mmdd = '資料夾 MMDD：要 4 位數的月日，例如 1216（月 01～12、日要存在）'; }
+  return e;
+}
+const FIELD_NAMES = { windowDays: '「抓未來幾天的訂單」', hctDate: '「新竹出貨日期」', mmdd: '「資料夾 MMDD」' };
+/** 按鈕為什麼不能按（一次只講一個，照順序）；空字串＝可以按 */
+function blockReason(c) {
+  if (!c.user) return '請先按右上角 Google 登入';
+  if (!c.allowed) return '這一步只限管理者';
+  if (c.worker === 'off') return '公司電腦的工作程式沒開，請先開啟';
+  if (c.worker === 'unknown') return '讀不到工作程式狀態，請重新整理';
+  if (c.worker === 'loading') return '正在讀取工作程式狀態，請稍等';
+  if (c.field) return '請先改好：' + c.field;
+  return c.flow || '';
+}
+/* ---- end P0 UX ---- */
 $('mmdd').value = md(todayTW());
 $('shipFrom').value = todayTW(); $('shipTo').value = todayTW();
 $('shipFrom').onchange = () => { if ($('shipTo').value < $('shipFrom').value) $('shipTo').value = $('shipFrom').value; };
@@ -173,15 +216,22 @@ function fillRun1() {
   if (keep && list.some((c) => c.id === keep)) sel.value = keep;
 }
 $('ver').textContent = VERSION;
-$('windowDays').oninput = () => { wdEdited = true; };
+$('windowDays').oninput = () => { wdEdited = true; updateActions(); };
+$('hctDate').oninput = () => updateActions();
+$('mmdd').oninput = () => updateActions();
+$('run1').addEventListener('change', () => updateActions());
 let lastWD = null, wdEdited = false, lastSnapWD = null, lastJobWD = null;
 function refreshWD() {
   const c = [lastSnapWD, lastJobWD].filter(Boolean).sort((a, b) => String(b.at).localeCompare(String(a.at)))[0];
   lastWD = c ? c.n : null;
   if (!wdEdited) $('windowDays').value = lastWD || 10;
   $('wdHint').textContent = c ? `上一次用 ${c.n} 天（${c.src}）` : '還沒有紀錄，先用 10 天';
+  updateActions();
 }
+/** 抓幾天：留空＝沿用上一次（沒有就 10）；不合法回 NaN */
+function wdValue() { const v = $('windowDays').value.trim(); return v === '' ? (lastWD || 10) : (/^\d+$/.test(v) ? parseInt(v, 10) : NaN); }
 let user = null, unsubs = [], children = {}, S = { gates: {}, admins: [] }, lastJobs = [];
+let W = { state: 'na' }, wDoc = null, wLoaded = false, wTimedOut = false, wTimer = null;   // 工作程式狀態
 
 /* ---------- 分頁 ---------- */
 document.querySelectorAll('nav.tabs button').forEach((b) => b.onclick = () => {
@@ -194,10 +244,8 @@ document.querySelectorAll('nav.tabs button').forEach((b) => b.onclick = () => {
 const isAdmin = () => !!user && (S.admins || []).map((x) => x.toLowerCase()).includes(user.email.toLowerCase());
 const can = (gate) => !!user && ((S.gates || {})[gate] !== 'admin' || isAdmin());
 function applyLocks() {
-  const lock = (gate) => can(gate) ? '' : '🔒 這個按鈕設定成只限管理者';
-  $('start1').disabled = !user || !can('start1'); $('lock1').textContent = user ? lock('start1') : '';
-  $('start2').disabled = !user || !can('start2'); $('lock2').textContent = user ? lock('start2') : '';
-  $('lockScan').disabled = !user || !can('start2'); $('lock3').textContent = user ? lock('start2') : '';   // 結案跟第 2 段同一個權限
+  $('hctRow').classList.toggle('hide', !isAdmin());   // P0-5：測試用欄位只給管理者（沒設管理者時一律隱藏）
+  updateActions();
   const editable = !!user && (isAdmin() || !(S.admins || []).length);
   $('gateTable').innerHTML = GATES.map(([k, n]) => `<tr><td>${esc(n)}</td><td><select data-g="${k}" ${editable ? '' : 'disabled'}>
     <option value="staff" ${(S.gates || {})[k] !== 'admin' ? 'selected' : ''}>同仁都能按</option>
@@ -207,6 +255,31 @@ function applyLocks() {
   $('setLock').textContent = !user ? '請先登入' : editable ? ((S.admins || []).length ? '' : '目前還沒有管理者：請先把自己的 email 加進去再儲存。') : '🔒 只有管理者可以修改';
   if (lastJobs.length) renderJobs();
 }
+/* P0-2／P0-4：欄位紅字＋三顆大按鈕停用原因 */
+function fieldNow() {
+  return fieldErrors({ windowDays: $('windowDays').value, hctDate: isAdmin() ? $('hctDate').value : '', mmdd: $('mmdd').value, useMmdd: $('run1').value === '' });
+}
+function updateActions() {
+  const errs = fieldNow();
+  for (const k of ['windowDays', 'hctDate', 'mmdd']) { $(k).classList.toggle('bad', !!errs[k]); $('err_' + k).textContent = errs[k] || ''; }
+  const field = (keys) => keys.filter((k) => errs[k]).map((k) => FIELD_NAMES[k]).join('、');
+  const why = (gate, keys) => blockReason({ user: !!user, allowed: can(gate), worker: W.state, field: field(keys) });
+  const r1 = why('start1', ['windowDays', 'hctDate']), r2 = why('start2', ['mmdd']), r3 = why('start2', []);   // 結案跟第 2 段同一個權限
+  $('start1').disabled = !user || !can('start1') || !!r1; $('why1').textContent = r1 ? '⚠ ' + r1 : '';
+  $('start2').disabled = !user || !can('start2') || !!r2; $('why2').textContent = r2 ? '⚠ ' + r2 : '';
+  $('lockScan').disabled = !user || !can('start2') || !!r3; $('why3').textContent = r3 ? '⚠ ' + r3 : '';
+}
+/* 卡片上的按鈕：權限＋工作程式＋流程原因 */
+const jobWhy = (gate, flow, field) => blockReason({ user: !!user, allowed: can(gate), worker: W.state, field: field || '', flow: flow || '' });
+const whyLine = (what, r) => r ? `<div class="why">${what ? esc(what) + '：' : ''}${esc(r)}</div>` : '';
+/* P0-3：工作程式狀態（每 30 秒重算分鐘數；狀態變了才重畫按鈕） */
+function refreshWorker() {
+  const v = workerView(!!user, wLoaded, wDoc, Date.now(), wTimedOut);
+  const el = $('worker'); el.textContent = v.text; el.className = 'pill ' + v.cls;
+  const changed = v.state !== W.state; W = v;
+  if (changed) { updateActions(); if (lastJobs.length) renderJobs(); }
+}
+setInterval(refreshWorker, 30e3);
 $('saveSettings').onclick = async () => {
   const admins = $('admins').value.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
   if (!admins.length) return alert('至少要有一位管理者');
@@ -223,18 +296,17 @@ auth.onAuthStateChanged((u) => {
   $('who').textContent = u ? (u.displayName || u.email) : '';
   $('loginBtn').textContent = u ? '登出' : 'Google 登入';
   unsubs.forEach((f) => f()); unsubs = [];
+  wDoc = null; wLoaded = false; wTimedOut = false; clearTimeout(wTimer);
+  if (u) wTimer = setTimeout(() => { wTimedOut = true; refreshWorker(); }, 10e3);   // 10 秒還讀不到 → 請重新整理
+  refreshWorker();
   applyLocks();
   if (u) watch();
 });
 
 function watch() {
   unsubs.push(db.collection(COL).doc('_worker').onSnapshot((s) => {
-    const w = s.data(); const el = $('worker');
-    if (!w) { el.textContent = '沒有紀錄'; el.className = 'pill bad'; return; }
-    const age = (Date.now() - new Date(w.at).getTime()) / 60000;
-    el.textContent = age < 3 ? `運作中（${w.version}）` : `${Math.round(age)} 分鐘沒回應`;
-    el.className = 'pill ' + (age < 3 ? 'ok' : 'bad');
-  }));
+    wDoc = s.data() || null; wLoaded = true; clearTimeout(wTimer); refreshWorker();
+  }, () => { wLoaded = false; wTimedOut = true; refreshWorker(); }));
   // 抓取天數的預設值：「控制台上一次送出的天數」和「禮盒工具最後一筆快照的天數」取比較新的那個。
   // 控制台送出時就記住（不等禮盒工具上傳成功），在禮盒工具手動上傳改了天數也會跟著變。
   unsubs.push(db.collection('xintea_giftbox_snaps').orderBy('uploadedAt', 'desc').limit(1).onSnapshot((s) => {
@@ -268,8 +340,11 @@ async function addJob(data) {
   return db.collection(COL).add(Object.assign({ status: 'queued', createdAt: new Date().toISOString(), by: user.displayName || user.email, byEmail: user.email }, data));
 }
 $('start1').onclick = async () => {
-  const label = $('label').value, dry = $('dry1').checked, hctDate = $('hctDate').value.trim();
-  const windowDays = parseInt($('windowDays').value, 10);
+  // 送出前再檢查一次（不只靠畫面停用）
+  const errs = fieldErrors({ windowDays: $('windowDays').value, hctDate: isAdmin() ? $('hctDate').value : '' });
+  if (Object.keys(errs).length) { updateActions(); return alert(Object.values(errs).join('\n')); }
+  const label = $('label').value, dry = $('dry1').checked, hctDate = isAdmin() ? $('hctDate').value.trim() : '';
+  const windowDays = wdValue();
   if (!(windowDays >= 1 && windowDays <= 60)) return alert('抓取天數要是 1～60 的數字');
   if (hctDate && !/^\d{4}\/\d{2}\/\d{2}$/.test(hctDate)) return alert('新竹日期格式：2026/11/22');
   // 第 13 節：最早可出廠日區間
@@ -279,7 +354,7 @@ $('start1').onclick = async () => {
   if (shipFrom < t && !confirm(`最早可出廠日從 ${shipFrom} 開始，比今天早。確定？`)) return;
   const range = shipFrom === shipTo ? (shipFrom === t ? '今天' : shipFrom) : `${shipFrom} 到 ${shipTo}`;
   const today = lastJobs.filter((j) => j.type === 'b2cStart' && !j.dryRun && j.status !== 'error' && j.mmdd === md(t));
-  if (!label && !dry && today.length && !confirm('今天已經跑過「出貨開始」了。第二次通知請選「上午／下午」時段，不然禮盒工具會擋下來。仍要送出？')) return;
+  if (!label && !dry && today.length && !confirm('今天已經跑過「出貨開始」了。第二次通知請選「上午／中午／下午」時段，不然禮盒工具會擋下來。仍要送出？')) return;
   if (!confirm(`${dry ? '【試跑】' : ''}開始第 1 段${label ? '（' + label + '）' : ''}？\n最早可出廠日：${range}\n禮盒工具抓未來 ${windowDays} 天${lastWD && lastWD !== windowDays ? '（上一次是 ' + lastWD + ' 天，這次改了）' : ''}${hctDate ? '\n新竹出貨日期用 ' + hctDate : ''}`)) return;
   try { await addJob({ type: 'b2cStart', label, windowDays, dryRun: dry, hctDate: hctDate || null, mmdd: md(t), shipFrom, shipTo }); } catch (e) { alert('送出失敗：' + e.message); }
 };
@@ -289,13 +364,15 @@ $('start2').onclick = async () => {
   const pick = run1Choices(lastJobs, Date.now()).find((c) => c.id === $('run1').value);
   const mmdd = pick ? pick.mmdd : $('mmdd').value.trim();
   if (!pick && !/^\d{4}$/.test(mmdd)) return alert('請選第 1 段那次；或在「進階」打 4 位數字的資料夾 MMDD，例如 1117');
+  const e2 = fieldErrors({ mmdd, useMmdd: !pick });
+  if (e2.mmdd) { updateActions(); return alert(e2.mmdd); }
   const what = dry ? '只檢查，不會入庫、不會上傳。' : retryOnly ? '會在 SG 入庫，然後只重傳無庫存資料夾裡的單（不傳新的 SG出），當成新的一批。' : '會在 SG 入庫、上傳 SG出，請確認同仁已經接收採購單。';
   if (!confirm(`${dry ? '【試跑】' : ''}開始第 2 段${retryOnly ? '（只重傳無庫存）' : ''}？\n${pick ? pick.text : '心茶' + mmdd + '（進階：直接打的 MMDD）'}\n\n${what}`)) return;
   try { await addJob(Object.assign({ type: 'b2cShip', mmdd, dryRun: dry, retryOnly }, pick ? { parent: pick.id } : {})); $('retry2').checked = false; } catch (e) { alert('送出失敗：' + e.message); }
 };
 window.rerunGiftbox = async (id) => {
   const j = lastJobs.find((x) => x.id === id) || {};
-  const windowDays = parseInt($('windowDays').value, 10);
+  const windowDays = wdValue();
   if (!(windowDays >= 1 && windowDays <= 60)) return alert('抓取天數要是 1～60 的數字');
   if (!confirm(`重跑 心茶${j.mmdd}${j.label ? '（' + j.label + '）' : ''} 的禮盒增加數和 SG 採購單？\n抓未來 ${windowDays} 天（上方欄位的天數）。\n\n今天的快照如果已經上傳過，會直接用那筆匯出；天數不一樣會停下來提醒你。`)) return;
   try { await addJob({ type: 'b2cStart', only: 'giftbox', label: j.label || '', windowDays, mmdd: j.mmdd }); sentNotice('✅ 已送出「重跑禮盒＋採購單」，進度看下面最上面那張卡片'); } catch (e) { alert('送出失敗：' + e.message); }
@@ -351,8 +428,8 @@ window.doLock = async () => {
 window.rerunHct = async (id, onlyLabels) => {
   const j = lastJobs.find((x) => x.id === id) || {};
   const zd = (((j.result || {}).steps) || {})['整單'] || {};
-  const hctDate = $('hctDate').value.trim();
-  if (hctDate && !/^\d{4}\/\d{2}\/\d{2}$/.test(hctDate)) return alert('新竹日期格式：2026/11/22');
+  const hctDate = isAdmin() ? $('hctDate').value.trim() : '';
+  if (fieldErrors({ hctDate }).hctDate) return alert(fieldErrors({ hctDate }).hctDate);
   const what = onlyLabels ? '紀錄說這份物流表已經上傳過新竹。工作程式會先核對新竹清單：有就只補託運單；找不到會停下來問你要不要重新上傳。'
     : `會上傳自建宅配 ${zd.home || '?'} 單。上傳前會先查新竹「報表 → 標籤」有沒有同電話的單，有的話會停下來問你。`;
   if (!confirm(`補 心茶${j.mmdd}${j.label ? '（' + j.label + '）' : ''} 的新竹${onlyLabels ? '託運單' : '上傳＋託運單'}？\n${String(zd.file || '').split('/').pop()}\n\n${what}\n過程中要輸入新竹驗證碼。${hctDate ? '\n新竹出貨日期用 ' + hctDate : ''}`)) return;
@@ -457,7 +534,10 @@ function renderStart(j) {
   if (rows.length) h += `<table>${rows.join('')}</table>`;
   const gbFail = (st['禮盒增加數'] && !st['禮盒增加數'].ok) || (st['SG 採購單'] && !st['SG 採購單'].ok);
   const newer = lastJobs.some((x) => x.type === 'b2cStart' && x.only === 'giftbox' && x.mmdd === j.mmdd && String(x.createdAt) > String(j.createdAt) && x.status !== 'error');
-  if (j.status === 'done' && gbFail && !j.dryRun && !newer) h += `<div class="row" style="margin-top:10px"><button onclick="rerunGiftbox('${j.id}')" ${can('start1') ? '' : 'disabled'}>🔁 重跑禮盒＋採購單</button><span class="sub">沿用今天已下載的總表；今天的快照已存在就直接匯出</span></div>`;
+  if (j.status === 'done' && gbFail && !j.dryRun && !newer) {
+    const r = jobWhy('start1', '', fieldNow().windowDays ? FIELD_NAMES.windowDays : '');
+    h += `<div class="row" style="margin-top:10px"><button onclick="rerunGiftbox('${j.id}')" ${r ? 'disabled' : ''}>🔁 重跑禮盒＋採購單</button><span class="sub">沿用今天已下載的總表；今天的快照已存在就直接匯出</span></div>${whyLine('', r)}`;
+  }
   // 新竹沒完成 → 補上傳按鈕。放在原本那張卡片，也放在「最近一次失敗的補上傳」卡片上：
   // 列表只顯示最近 6 張，原本那張常常被後面的工作擠掉（2026-11-20 Jay：找不到補上傳按鈕）
   const pj = j.only === 'hct' ? lastJobs.find((x) => x.id === j.parent) : (j.only ? null : j);
@@ -471,7 +551,7 @@ function renderStart(j) {
     if (!show) {}
     else if (fixed) { if (j === pj) h += `<div class="sub" style="margin-top:8px">✅ 新竹已經補好（見「補上傳新竹」卡片）</div>`; }
     else if (busy) { if (j === pj) h += `<div class="sub" style="margin-top:8px">⏳ 補上傳新竹排隊／執行中，請看「補上傳新竹」卡片輸入驗證碼</div>`; }
-    else h += `<div class="row" style="margin-top:10px"><button onclick="rerunHct('${pj.id}',${uploaded})" ${can('start1') ? '' : 'disabled'}>🔁 ${uploaded ? '只補新竹託運單' : (j === pj ? '補上傳新竹＋託運單' : '再補一次新竹')}</button><span class="sub">${uploaded ? '紀錄說已上傳；會先核對新竹，找不到會問你' : '只傳這次的物流表；上傳前會先查新竹有沒有重複'}</span></div>`;
+    else { const r = jobWhy('start1', '', fieldNow().hctDate ? FIELD_NAMES.hctDate : ''); h += `<div class="row" style="margin-top:10px"><button onclick="rerunHct('${pj.id}',${uploaded})" ${r ? 'disabled' : ''}>🔁 ${uploaded ? '只補新竹託運單' : (j === pj ? '補上傳新竹＋託運單' : '再補一次新竹')}</button><span class="sub">${uploaded ? '紀錄說已上傳；會先核對新竹，找不到會問你' : '只傳這次的物流表；上傳前會先查新竹有沒有重複'}</span></div>${whyLine('', r)}`; }
   }
   // 規格 14-3 ④：先 OCR（第 1 段跑完自動排；心茶補給 PDF 時按「再抓 Drive＋先 OCR」）
   if (j.type === 'b2cStart' && !j.only && !j.dryRun && j.status === 'done') {
@@ -479,7 +559,8 @@ function renderStart(j) {
     const last = ocrs[ocrs.length - 1], busy = ocrs.some((k) => k.status === 'queued' || k.status === 'running');
     const lr = last ? (last.result || last.partial || {}) : {};
     if (last) h += `<div class="sub" style="margin-top:8px">${busy ? '⏳ 先 OCR 排隊／執行中（看「先 OCR」卡片）' : last.status === 'done' ? (lr.ocr ? `✅ 先 OCR：認出 ${lr.ocr.matched} 張、要人工 ${lr.ocr.manual} 張${lr.ocr.dup ? `（${lr.ocr.dup} 個檔之前解析過）` : ''}` : '✅ 先 OCR：' + esc(lr.step || '完成')) : '⚠ 先 OCR 沒完成：' + esc(last.error || last.status) + '（第 2 段照舊會解析）'}</div>`;
-    h += `<div class="row" style="margin-top:8px"><button class="sec" onclick="ocrAgain('${j.id}')" ${busy || !can('start1') ? 'disabled' : ''}>🔍 再抓 Drive＋先 OCR</button><span class="sub">心茶又補給 PDF 時用；會一起重抓總表，已解析過的 PDF 會跳過</span></div>`;
+    const r = jobWhy('start1', busy ? '先 OCR 排隊／執行中，等它跑完' : '');
+    h += `<div class="row" style="margin-top:8px"><button class="sec" onclick="ocrAgain('${j.id}')" ${r ? 'disabled' : ''}>🔍 再抓 Drive＋先 OCR</button><span class="sub">心茶又補給 PDF 時用；會一起重抓總表，已解析過的 PDF 會跳過</span></div>${whyLine('', r)}`;
   }
   if (j.giftboxShot) h += `<h3>禮盒增加數（長按存圖，貼到 DC）</h3><img class="shot" src="${esc(j.giftboxShot)}">`;
   const logs = j.log || [];
@@ -532,12 +613,13 @@ function renderShip(j) {
     const lockPick = !can('print') || j.status !== 'done' || (printJob && printJob.status !== 'error');
     h += `<h3>列印</h3><table>${r.printPlan.map((p, i) => `<tr><td><label><input type="checkbox" class="pp" onchange="togglePrint('${j.id}', ${i}, this.checked)" ${!p.error && !off.has(p.path) ? 'checked' : ''} ${p.error || lockPick ? 'disabled' : ''}> ${esc(p.name)}</label>${dflt.has(p.path) ? '<br><span class="sub">別次第 2 段已經印過同名檔，預設不勾</span>' : ''}</td><td>${esc(p.error || p.printer)}${p.note ? '<br><span class="sub">' + esc(p.note) + '</span>' : ''}</td></tr>`).join('')}</table>`;
     const printed = printJob && printJob.status === 'done';
+    const rP = jobWhy('print', j.status !== 'done' ? '等第 2 段跑完才能送印' : printJob && printJob.status !== 'error' ? (printed ? '已經送印過了' : '送印排隊／執行中，等它跑完') : '');
+    const rC = jobWhy('confirmShip', confJob && confJob.status !== 'error' ? (confJob.status === 'done' ? '已經確認出貨了' : '確認出貨排隊／執行中，等它跑完') : !printed ? '要先送印完成才能確認出貨' : '');
     h += `<div class="row" style="margin-top:10px">
-      <button onclick="doPrint('${j.id}', ${printJob && printJob.status === 'error' ? 'true' : 'false'})" ${!can('print') || j.status !== 'done' || (printJob && printJob.status !== 'error') ? 'disabled' : ''}>${printJob && printJob.status === 'error' ? '🖨 補印失敗的檔' : '🖨 送印'}</button>
+      <button onclick="doPrint('${j.id}', ${printJob && printJob.status === 'error' ? 'true' : 'false'})" ${rP ? 'disabled' : ''}>${printJob && printJob.status === 'error' ? '🖨 補印失敗的檔' : '🖨 送印'}</button>
       ${printJob ? statusPill(printJob) : ''}
-      <button class="green" onclick="doConfirm('${j.id}', ${s && s.match ? s.match.checked : 0})" ${!can('confirmShip') || !printed || (confJob && confJob.status !== 'error') ? 'disabled' : ''}>✅ 確認出貨</button>
-      ${confJob ? statusPill(confJob) : ''}</div>`;
-    if (!can('print') || !can('confirmShip')) h += `<div class="lock">🔒 ${!can('print') ? '送印' : ''}${!can('print') && !can('confirmShip') ? '、' : ''}${!can('confirmShip') ? '確認出貨' : ''}只限管理者</div>`;
+      <button class="green" onclick="doConfirm('${j.id}', ${s && s.match ? s.match.checked : 0})" ${rC ? 'disabled' : ''}>✅ 確認出貨</button>
+      ${confJob ? statusPill(confJob) : ''}</div>${whyLine('送印', rP)}${whyLine('確認出貨', rC)}`;
     for (const k of [printJob, confJob].filter(Boolean)) if (k.error) h += `<div class="note bad">❌ ${esc(k.error)}</div>`;
   }
   const logs = (j.log || []).concat(...kids.map((k) => k.log || []));
