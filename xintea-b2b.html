@@ -147,7 +147,7 @@ body:has(#staleBar:not(.hidden)){padding-bottom:110px}
    心茶B2B 生產回報  xintea-b2b.html
    ★★★ 可調整設定 ★★★
    ========================================================= */
-const APP_VERSION = 'v2026-12-09-5';
+const APP_VERSION = 'v2026-12-16-1';
 const COL_PO = 'xintea_b2b_po';                        // ★★★ Firestore 集合
 const BOX_TYPES = [                                    // ★★★ 箱型按鈕（順序即畫面順序）
   // 2026-11-24 Jay：只放包材。黑貓、LALA 是物流（配送單已有資料），算進來會虛增訂單處理費 → 拿掉；包材加 B01。
@@ -457,7 +457,10 @@ let VIEW = 'report', REPORT_SEEN = false, SORT = 'arrive';
 document.querySelectorAll('#nav button').forEach(b => b.onclick = () => { VIEW = b.dataset.v; route(); });
 function route(){
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === VIEW));
-  hideViews(); $('v-' + VIEW).classList.remove('hidden');
+  hideViews();
+  // UX 規格 P0-1（2026-12-16）：沒登入時只留登入卡片，不畫任何分頁（以前會出現「0 張」「全部已同步」像真結果）；登入後 route() 會帶到剛剛點的那頁
+  if (!DEMO && !user){ $('login').classList.remove('hidden'); return; }
+  $('v-' + VIEW).classList.remove('hidden');
   if (VIEW === 'report'){ const q = new URLSearchParams(location.search).get('po'); if (q && !REPORT_SEEN){ REPORT_SEEN = true; openForm(normPo(q)); } else renderList(); }
   if (VIEW === 'mat') renderMat();
   if (VIEW === 'month') renderMonth();
