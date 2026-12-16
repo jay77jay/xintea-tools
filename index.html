@@ -21,6 +21,13 @@
   .ver { font-size:11px; color:var(--sub); }
   #note { flex:none; display:none; background:#fff8e1; color:#7a5b00; font-size:13px; padding:6px 12px; border-bottom:1px solid #f0e0a8; }
   #note.on { display:block; }
+  .offline { position:absolute; inset:0; display:none; align-items:center; justify-content:center; padding:16px; background:#f6f7f9; }
+  .offline.on { display:flex; }
+  .offline .box { background:#fff; border:1px solid var(--line); border-radius:12px; padding:24px 20px; max-width:420px; width:100%; text-align:center; }
+  .offline h2 { font-size:19px; margin:0 0 10px; }
+  .offline p { color:var(--sub); font-size:14px; line-height:1.6; margin:0 0 18px; }
+  .offline .go { display:block; background:var(--pri); color:#fff; text-decoration:none; padding:14px; border-radius:10px; font-size:16px; font-weight:600; }
+  .offline .force { display:inline-block; margin-top:14px; font-size:13px; color:var(--sub); }
 </style>
 </head>
 <body>
@@ -34,14 +41,15 @@
 <script>
 // 整合入口：三個工具原本的網址都照常可用（QR 碼、書籤不用改），這裡用分頁把它們放在一起。
 // 每個分頁第一次點開才載入，之後切換不重新載入（填到一半的資料不會不見）。
-const VERSION = 'xintea-hub-2026-12-08-1';
+const VERSION = 'xintea-hub-2026-12-16-1';
 // 2026-12-08：加「出貨比對」＝公司電腦本機的 shipment.html（start-shipment.bat 開的 localhost:8080），
 // 只有那台電腦能開；手機或別台電腦會是空白，上方黃條說明。第一次在這個分頁裡要再登入一次 Google
 // （嵌在工作台裡的頁面，瀏覽器不跟單獨開的分頁共用登入）。
 const TABS = [
   { id: 'ship',    name: '🚚 B2C 出貨',    url: 'xintea-ship.html' },
   { id: 'match',   name: '🔍 出貨比對',    url: 'http://localhost:8080/shipment.html',
-    note: '出貨比對（shipment.html）只能在公司電腦開，而且要先開 start-shipment.bat。畫面空白的話，按右上「↗ 單獨開啟這頁」；第一次在這裡要再按一次 Google 登入。' },
+    probe: 'http://localhost:8080',   // 2026-12-16 UX P1-4：先確認公司電腦的出貨比對服務連得到，連不到就顯示大卡片
+    note: '第一次在這裡開，要再按一次 Google 登入；畫面空白就按右上「↗ 單獨開啟這頁」。' },
   { id: 'b2b',     name: '📦 B2B 生產回報', url: 'xintea-b2b.html' },
   { id: 'giftbox', name: '🎁 禮盒・用料',   url: 'xintea-giftbox.html' },
 ];
@@ -54,13 +62,53 @@ if (qs.get('po')) TABS.find((x) => x.id === 'b2b').url ='xintea-b2b.html?po=' + 
 TABS.forEach((t) => {
   const a = document.createElement('a'); a.href = '#' + t.id; a.textContent = t.name; a.dataset.id = t.id; nav.appendChild(a);
 });
+/* ---- probeLocal ---- */
+// 公司電腦的出貨比對服務連不連得到：先讀 /agent/ping（server.js 有開放 jay77jay.github.io 讀），
+// 讀不到再試 shipment.html（只開舊的 npx serve 時沒有 /agent/ping；no-cors 只知道有沒有回應）。各等 ms 毫秒。
+async function probeLocal(base, ms) {
+  const tryOnce = (url, opt) => new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), ms);
+    fetch(url, opt).then((r) => { clearTimeout(timer); resolve(r); }, () => { clearTimeout(timer); resolve(null); });
+  });
+  const ping = await tryOnce(base + '/agent/ping', { cache: 'no-store' });
+  if (ping && ping.ok) return true;
+  const page = await tryOnce(base + '/shipment.html', { mode: 'no-cors', cache: 'no-store' });
+  return !!page;
+}
+/* ---- end probeLocal ---- */
+function makeFrame(t) {
+  const f = document.createElement('iframe'); f.src = t.url; f.title = t.name; f.allow = 'clipboard-write; local-network-access';
+  return f;
+}
+function placeFrame(t, el) {
+  if (frames[t.id]) frames[t.id].replaceWith(el); else box.appendChild(el);
+  frames[t.id] = el; t.ready = el.tagName === 'IFRAME';
+  if (current === t.id) show(t.id);
+}
+function offlineCard(t) {
+  const d = document.createElement('div'); d.className = 'offline';
+  d.innerHTML = `<div class="box"><h2>這頁只能在公司電腦開</h2>
+    <p>公司電腦要先開「出貨比對服務」。<br>已經在公司電腦上卻看到這張卡片，請按下面的按鈕。</p>
+    <a class="go" target="_blank" rel="noopener">在新分頁開啟</a>
+    <a class="force" href="#">仍要在這裡載入</a></div>`;
+  d.querySelector('.go').href = t.url;
+  d.querySelector('.force').onclick = (e) => { e.preventDefault(); placeFrame(t, makeFrame(t)); };
+  return d;
+}
+let current = null;
 function show(id) {
   const t = TABS.find((x) => x.id === id) || TABS[0];
+  current = t.id;
   if (!frames[t.id]) {
-    const f = document.createElement('iframe'); f.src = t.url; f.title = t.name; f.allow = 'clipboard-write; local-network-access';
-    box.appendChild(f); frames[t.id] = f;
+    if (t.probe) {
+      const wait = document.createElement('div'); wait.className = 'offline';
+      wait.innerHTML = '<div class="box"><p>正在確認公司電腦的出貨比對服務…</p></div>';
+      box.appendChild(wait); frames[t.id] = wait; t.ready = false;
+      probeLocal(t.probe, 3000).then((up) => placeFrame(t, up ? makeFrame(t) : offlineCard(t)));
+    } else { const f = makeFrame(t); box.appendChild(f); frames[t.id] = f; t.ready = true; }
   }
-  note.textContent = t.note || ''; note.classList.toggle('on', !!t.note);
+  const showNote = !!t.note && t.ready !== false;
+  note.textContent = showNote ? t.note : ''; note.classList.toggle('on', showNote);
   Object.entries(frames).forEach(([k, f]) => f.classList.toggle('on', k === t.id));
   nav.querySelectorAll('a').forEach((a) => a.classList.toggle('on', a.dataset.id === t.id));
   pop.href = t.url;
