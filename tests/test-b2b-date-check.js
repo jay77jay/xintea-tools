@@ -50,10 +50,19 @@ const fs1 = src.slice(src.indexOf('async function freshSrc'), src.indexOf('async
 ok(/dateAlerts\(/.test(fs1), '找配送單時日期有改也亮紅條');
 const rsm = src.slice(src.indexOf('async function readShipMap'), src.indexOf('async function readShipMap') + 3000);
 ok(/推估出廠日期/.test(rsm) && /estOut/.test(rsm), '配送大表讀「推估出廠日期」');
+// 2026-12-17 實際配送大表：F 欄標題「推估出廠日期 = 寄出去的日期 … 14天內異動訂單」也含這幾個字，G 欄才是日期
+run('推估出廠日期找對欄', () => {
+  const head = ['https://xintea-cloudeip.appspot.com/', '項目', '配送單數量', '總箱數', '', '推估出廠日期 = 寄出去的日期\n\n14天內異動訂單', '推估出廠日期', '物流方式', '最早到貨日']
+    .map((h) => String(h).replace(/\s+/g, ''));
+  const i = head.findIndex(new Function('return ' + ((rsm.match(/const iEst = head\.findIndex\((.+?)\);\r?\n/) || [])[1] || 'null'))());
+  ok(i === 6, '找到 G 欄（標題完全等於「推估出廠日期」），不是 F 欄', i);
+});
 const sf = src.slice(src.indexOf('async function shipFor'), src.indexOf('async function shipFor') + 5000);
 ok(/x\.estOut = /.test(sf) && /x\.arrive = /.test(sf), '配送單存 estOut、arrive 到卡片');
-const ver = (src.match(/const VERSION = 'b2b-worker-([\d-]+)'/) || [])[1];
-ok(ver && ver > '2026-12-17-1', '工作程式版本號有更新', ver);
+ok(/rows/.test(rsm) && /x\.rows = /.test(sf), '配送單每一列的物流方式／到貨日／推估出廠都存（同一張配送單可能混黑貓和 LALA）');
+ok(/x\.method = /.test(sf.replace(/if \(!x\.method && r\.way\) x\.method = r\.way;/, '')), '物流方式照配送大表最新的更新（不是只在空白時填）');
+const ver =(src.match(/const VERSION = 'b2b-worker-([\d-]+)'/) || [])[1];
+ok(ver && ver > '2026-12-17-2', '工作程式版本號有更新', ver);
 
 console.log(fail ? `\n❌ ${fail} 項失敗` : '\n✅ 全部通過');
 process.exit(fail ? 1 : 0);
