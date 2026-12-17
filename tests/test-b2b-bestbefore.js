@@ -84,7 +84,24 @@ run('LALA 專車當天出貨（2026-12-17 PO-0811 蓋錯）', () => {
   ok(mix.mixed && mix.make === '2026-12-21', '同張有 LALA 也有黑貓 → 照前一天算並警告', JSON.stringify(mix));
 });
 
+run('跟配送大表比對（2026-12-17 出廠日檢查點）', () => {
+  const Y = { 2026: true, 2027: true };
+  const good = F.bbBatches({ src: [{ earliest: '2026-12-22' }], ship: [{ no: '心茶配送單-20261208-2', method: 'Lalamove/專車', arrive: '2026-12-22', estOut: '2026-12-22' }] }, R, {}, [], Y)[0];
+  ok(good.checks.length === 0, '配送大表到貨日、推估出廠日都對得上 → 沒有警告', JSON.stringify(good.checks));
+  const est = F.bbBatches({ src: [{ earliest: '2026-12-22' }], ship: [{ no: '心茶配送單-20261208-2', method: '黑貓宅配 by 每箱', arrive: '2026-12-22', estOut: '2026-12-18' }] }, R, {}, [], Y)[0];
+  ok(est.checks.length === 1 && /推估出廠 12\/18/.test(est.checks[0]) && /12\/21/.test(est.checks[0]), '推估出廠 12/18、我們算 12/21 → 警告', JSON.stringify(est.checks));
+  const wk = F.bbBatches({ src: [{ earliest: '2026-12-21' }], ship: [{ no: 'A', method: '黑貓宅配', arrive: '2026-12-21', estOut: '2026-12-18' }] }, R, {}, [], Y)[0];
+  ok(wk.checks.length === 0, '週一到貨、宅配推估出廠週五 12/18 → 跟往前推的製造日一樣，不警告', JSON.stringify(wk.checks));
+  const arr = F.bbBatches({ src: [{ earliest: '2026-12-22' }], ship: [{ no: 'B', method: '黑貓宅配', arrive: '2026-12-20', estOut: '' }] }, R, {}, [], Y)[0];
+  ok(arr.checks.length === 1 && /配送大表到貨 12\/20/.test(arr.checks[0]) && /生產單 12\/22/.test(arr.checks[0]), '配送大表到貨日和生產單不同 → 警告（以生產單為準）', JSON.stringify(arr.checks));
+  const old = F.bbBatches({ src: [{ earliest: '2026-12-22' }], ship: [{ no: 'C', method: '黑貓宅配' }] }, R, {}, [], Y)[0];
+  ok(old.checks.length === 0, '舊資料沒有 arrive／estOut → 不警告');
+  const two = F.bbBatches({ src: [{ earliest: '2026-12-15' }, { earliest: '2026-12-22' }], ship: [{ no: 'D', method: 'Lalamove', arrive: '2026-12-22', estOut: '2026-12-22' }, { no: 'E', method: '黑貓宅配', arrive: '2026-12-15', estOut: '2026-12-14' }] }, R, {}, [], Y);
+  ok(two[0].make === '2026-12-14' && two[1].make === '2026-12-22' && !two[0].checks.length && !two[1].checks.length, '分批：每批只看自己到貨日的配送單（12/15 黑貓、12/22 LALA）', JSON.stringify(two.map((b) => [b.make, b.checks])));
+});
+
 // 畫面與設定
+ok(/b\.checks/.test(html.slice(html.indexOf('function bbHtml'), html.indexOf('function bbHtml') + 1500)), '賞味期限區塊顯示比對警告');
 ok(/bbMethodHtml\(p\)/.test(html.slice(html.indexOf('function itemHtml'), html.indexOf('function shipHtml'))), '清單卡片外面顯示物流方式');
 ok(/bbHtml\(p\)/.test(html.slice(html.indexOf('function itemHtml'), html.indexOf('function shipHtml'))), '清單卡片顯示賞味期限');
 ok(/賞味期限（蓋章用）[\s\S]{0,200}bbHtml\(p\)/.test(html), '明細頁顯示賞味期限');
