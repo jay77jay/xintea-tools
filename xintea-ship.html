@@ -155,7 +155,7 @@ const firebaseConfig = {
   messagingSenderId: "175590672953",
   appId: "1:175590672953:web:6304ddce7b45b191529be8"
 };
-const VERSION = 'xintea-ship-2026-12-16-3';
+const VERSION = 'xintea-ship-2026-12-17-1';
 firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth(), db = firebase.firestore();
 const COL = 'xintea_b2b_jobs';
@@ -704,11 +704,16 @@ function renderShip(j) {
   let h = `<div class="card${j.dryRun ? ' dry' : ''}"><div class="row" style="justify-content:space-between"><b>② 第 2 段 心茶${esc(r.mmdd || j.mmdd)}${r.shipDate ? ' → 出廠日 ' + esc(r.shipDate.slice(5).replace('-', '/')) : ''}${j.retryOnly ? '（只重傳無庫存）' : ''}${j.dryRun ? '<span class="tag-dry">試跑模式</span>' : ''}</b>${statusPill(j)}</div>
     <div class="sub">${esc(tw(j.createdAt))}　${esc(j.by || '')}　${esc(r.step || '')}</div>`;
   if (j.error) h += `<div class="note bad">❌ ${esc(j.error)}</div>`;
+  h += renderAsk(j);   // 2026-12-17：第 2 段也會問（SG 缺品項要不要建成小物件）
   h += stepBar(stepsView2(j));
   if (r.stockIn) {
     h += `<h3>入庫</h3>` + (r.stockIn.done.length ? r.stockIn.done.map((x) => `<div>PO-${esc(x.po)}：${esc(x.items.join('、'))}${x.dryRun ? '（試跑）' : ''}</div>`).join('') : '<div class="sub">沒有要入庫的品項</div>');
     if (r.stockIn.partial.length) h += `<div class="sub">還沒全部接收：${esc(r.stockIn.partial.map((x) => `PO-${x.po}（${x.notReceived.join('、')}）`).join('；'))}</div>`;
   }
+  if (r.newItems) { const n = r.newItems;   // 2026-12-17：上傳 SG出 前發現 SG 缺的品項
+    h += `<h3>SG 新品項</h3><div class="sub">${n.dryRun ? '試跑（正式跑會先問）：' : ''}SG 原本沒有 ${esc((n.missing || []).join('、'))}</div>`
+      + (n.created && n.created.length ? `<div>✅ 已建成小物件（庫存 999999）：${esc(n.created.join('、'))}</div>` : '')
+      + (n.skipped && n.skipped.length ? `<div class="sub">沒建（這幾單會進無庫存）：${esc(n.skipped.join('、'))}</div>` : ''); }
   if (r.uploads) h += `<h3>SG出</h3><table>${r.uploads.map((u) => `<tr><td>${esc(u.kind)}</td><td>${esc(u.name)}</td><td>${u.dryRun ? '試跑' : `成功 ${u.ok}／失敗 ${u.fail}`}</td></tr>`).join('')}</table>`;
   if (r.split) h += `<h3>拆檔</h3><div>可出貨 <b>${r.split.success_orders}</b> 單、無庫存 <b>${r.split.fail_orders}</b> 單</div>`;
   if (r.pdfs && r.pdfs.warnings && r.pdfs.warnings.length) h += `<div class="note">⚠ ${esc(r.pdfs.warnings.join('；'))}</div>`;
