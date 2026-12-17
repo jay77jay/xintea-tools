@@ -1101,3 +1101,18 @@ Jay：希望一鍵把「心茶 B2C 已經完全入庫」的採購單標示完成
 - P2-4 版本：三頁最底部一行小字；出貨頁卡片裡、禮盒標題下的版本拿掉；B2B 管理頁說明與舊版提醒列保留；外框不顯示。
 
 實作狀態：`tests/test-p2-look.js` 改前 7/33 → 33/33；回歸 test-ship-p1 48、test-ship-ux 48、test-ship-web 29、test-print-pick 9、test-hub-match 11、test-giftbox-ledger 14，B2B 全部 13 支（含要傳 B2B 資料夾的 lock-dates、prod-refresh 27、qty 53、sg-gone、xt-deleted 40）都過。本機 npx serve：手機 375px 外框底部分頁、出貨／B2B／禮盒嵌入時都沒有大標題、第一屏就是操作區；646px 寬上方四個分頁不用捲；單獨開禮盒頁標題區照舊。還沒驗證：真的在外框登入後三頁是否跟著登入（本機 B2B／禮盒是試用模式、出貨頁沒實際登入）。
+
+## 33. 第 2 段上傳 SG出 前先查 SG 品項，缺的可建成不計庫存小物件（Jay 2026-12-17，b2c-ship-2026-12-17-1、b2c-start-2026-12-17-1、b2b-worker-2026-12-17-1、網頁 xintea-ship-2026-12-17-1）
+
+起因：12/16 SG出 有一項小物件 SG 還沒建，整單匯入失敗、拆進無庫存。原本只有第 1 段「SG 採購單」會自動建 SG 沒有的品項（只限禮盒，手上庫存 0）；第 2 段沒有。Jay 平常手動建這類「不計庫存、只記出庫」的小物件時把庫存改成 999999。
+
+- 時機：`uploadOrders` 拿到 SG 匯入清單後、真的上傳前；只查這次真的要傳的檔（今天新的 SG出＋要重傳的無庫存舊單；兩天內傳過、沿用結果的不查；同一批重跑不查）。
+- 查法：`readOrderSkus` 用表頭「商品SKU」「商品名稱」找欄位，SKU 去重（大小寫、前後空格不同算同一個）→ 第 1 段同一支 `sgMissingSkus`（SG `purchase_order/autocompleteIsku`，完全相同才算有）。
+- 分類（`classifyMissing`，純函式）：SKU 在今天資料夾 `採購單_PO-*.json` 上、或品名有「禮盒」→ 擋下（禮盒要計庫存）；其他＝可建小物件。
+- 問人（`ask`，跟第 1 段同一套，xintea-ship 第 2 段卡片現在也會顯示提問）：列出 SKU＋品名＋擋下原因。選項「建成小物件（庫存 999999）／不建，照舊上傳／停止」；只缺禮盒時沒有第一個選項。停止＝工作停、還沒上傳。不建＝照舊上傳，那幾單進無庫存（跟以前一樣）。
+- 建立：第 1 段同一支 `makeNewItemXlsx`（加 `stock`，沒給照舊 0）＋`sgBatchCreate`，檔名 `心茶MMDD-SG創建小物件-時分秒.xlsx`；建完最多重查約 90 秒，還查不到就再問（已上傳，重新檢查／不建，照舊上傳／停止）。
+- 試跑：只在執行紀錄列出缺哪些，不問、不建。
+- 讀不到 SKU（檔案壞掉）→ ⚠ 照舊上傳；工作程式沒接上（`b2b-worker.js` 沒更新）→ ℹ 照舊上傳。
+- 結果記在 `R.newItems`（missing／created／skipped／blocked），網頁卡片「SG 新品項」顯示。
+
+實作狀態：`tests/test-ship-newitem.js` 31/31（切面 1 列 SKU、2 分類、3 批量創建檔庫存 999999／禮盒 0、4 上傳流程 11 種情境，每段先紅燈）。回歸 b2c-lock、hct-batch、ocr-master、rethrow 23、sg-wait 7、shipdate 19、nostock-move 15、ship-parent 9、print-retry 9、worker-listen 5、b2b-lock-dates、prod-refresh 27、qty 53、xt-deleted 40、sg-gone、print-pick 9、ship-ux 48、ship-p1 48、ship-web 29、p2-look 33、hub-match 11 都過（split-rerun 要真的匯入結果檔，這次沒跑；rememberShippable／splitArgs 沒改）。本機 npx serve 看第 2 段卡片：提問三個按鈕、「SG 新品項」區塊都對。還沒驗證：真的 SG——autocompleteIsku 對一般出貨品項查得準不準（第一次正式跑第 2 段時看執行紀錄是否寫「SG 品項都有（N 個 SKU）」，若把明明有的 SKU 列成缺的，選「不建」並回報）；批量創建填 999999 後 SG 庫存是否真的是 999999、訂單是否匯入成功。公司電腦要 pull 並重新啟動 b2b-worker 才生效。
