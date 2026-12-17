@@ -10,7 +10,7 @@ const ok = (c, msg, info) => { console.log((c ? '✅ ' : '❌ ') + msg + (info !
 const one = (re, what) => { const m = html.match(re); if (!m) { ok(false, 'xintea-b2b.html 找不到 ' + what); return ''; } return m[0]; };
 const fn = (name) => one(new RegExp(`function ${name}\\([^)]*\\)\\{[\\s\\S]*?\\n\\}`), name);
 const code = [
-  one(/const num = .*;/, 'num'), one(/const srcOf = .*;/, 'srcOf'), one(/const BB_DEFAULT = .*;/, 'BB_DEFAULT'),
+  one(/const num = .*;/, 'num'), one(/const srcOf = .*;/, 'srcOf'), one(/const shipOf = .*;/, 'shipOf'), one(/const bbSameDay = .*;/, 'bbSameDay'),one(/const BB_DEFAULT = .*;/, 'BB_DEFAULT'),
   one(/const ymdOf = .*;/, 'ymdOf'), one(/const ymdAdd = .*;/, 'ymdAdd'), one(/const wdOf = .*;/, 'wdOf'),
   fn('bbAddYears'), fn('bbExpire'), fn('bbIsWork'), fn('bbMakeDay'), fn('bbBatches'),
 ].join('\n');
@@ -69,7 +69,23 @@ run('每批一組', () => {
   ok(custom[0].items.length === 1 && custom[0].items[0].name === '鳳梨酥' && custom[0].items[0].date === '2027-01-28', '新增的規則照設定算', JSON.stringify(custom[0].items));
 });
 
+run('LALA 專車當天出貨（2026-12-17 PO-0811 蓋錯）', () => {
+  const lala = { src: [{ earliest: '2026-12-22' }], ship: [{ no: '心茶配送單-20261208-2', method: 'Lalamove/專車' }] };
+  const a = F.bbBatches(lala, R, {}, [], { 2026: true, 2027: true });
+  ok(a[0].make === '2026-12-22' && a[0].sameDay, 'Lalamove/專車 12/22 到貨 → 製造日 12/22（當天）', JSON.stringify(a[0]));
+  ok(a[0].items[0].date === '2027-01-21', '餅乾 2027/01/21', a[0].items[0].date);
+  const cat = { src: [{ earliest: '2026-12-22' }], ship: [{ method: '黑貓宅配 by 每箱' }] };
+  ok(F.bbBatches(cat, R, {}, [], { 2026: true, 2027: true })[0].make === '2026-12-21', '黑貓 12/22 到貨 → 12/21（前一天）');
+  const none = F.bbBatches({ src: [{ earliest: '2026-12-22' }] }, R, {}, [], { 2026: true, 2027: true })[0];
+  ok(none.make === '2026-12-21' && none.methodUnknown, '還沒查到配送單 → 照前一天算，標示物流方式未知', JSON.stringify(none));
+  const sat = F.bbBatches({ src: [{ earliest: '2026-12-26' }], ship: [{ method: 'Lalamove' }] }, R, {}, [], { 2026: true, 2027: true })[0];
+  ok(sat.make === '2026-12-25' && sat.moved, 'Lalamove 週六 12/26 到貨 → 往前推到 12/25（五）', JSON.stringify(sat));
+  const mix = F.bbBatches({ src: [{ earliest: '2026-12-22' }], ship: [{ method: 'Lalamove' }, { method: '黑貓宅配' }] }, R, {}, [], { 2026: true, 2027: true })[0];
+  ok(mix.mixed && mix.make === '2026-12-21', '同張有 LALA 也有黑貓 → 照前一天算並警告', JSON.stringify(mix));
+});
+
 // 畫面與設定
+ok(/bbMethodHtml\(p\)/.test(html.slice(html.indexOf('function itemHtml'), html.indexOf('function shipHtml'))), '清單卡片外面顯示物流方式');
 ok(/bbHtml\(p\)/.test(html.slice(html.indexOf('function itemHtml'), html.indexOf('function shipHtml'))), '清單卡片顯示賞味期限');
 ok(/賞味期限（蓋章用）[\s\S]{0,200}bbHtml\(p\)/.test(html), '明細頁顯示賞味期限');
 ok(/賞味期限設定/.test(html) && /BB_DOC = \{col:'xintea_b2b_settings', doc:'bestBefore'\}/.test(html), '管理分頁有「賞味期限設定」，存在 xintea_b2b_settings/bestBefore');
