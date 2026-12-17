@@ -100,6 +100,15 @@ run('跟配送大表比對（2026-12-17 出廠日檢查點）', () => {
   ok(two[0].make === '2026-12-14' && two[1].make === '2026-12-22' && !two[0].checks.length && !two[1].checks.length, '分批：每批只看自己到貨日的配送單（12/15 黑貓、12/22 LALA）', JSON.stringify(two.map((b) => [b.make, b.checks])));
 });
 
+run('同一張配送單有好幾列（2026-12-17 PO-0811 實際資料）', () => {
+  const Y = { 2026: true, 2027: true };
+  const p = { src: [{ earliest: '2026-12-22' }], ship: [{ no: '心茶配送單-20261208-2', method: 'Lalamove/專車', arrive: '2026-12-21', estOut: '2026-12-18',
+    rows: [{ way: '黑貓宅配 by 每箱', arrive: '2026-12-21', estOut: '2026-12-18' }, { way: 'Lalamove/專車', arrive: '2026-12-22', estOut: '2026-12-22' }] }] };
+  const b = F.bbBatches(p, R, {}, [], Y)[0];
+  ok(b.mixed && !b.sameDay && b.make === '2026-12-21', '一列黑貓、一列 LALA → 混合，照前一天 12/21 算', JSON.stringify([b.mixed, b.make, b.methods]));
+  ok(b.checks.length === 1 && /黑貓/.test(b.checks[0]) && /到貨 12\/21/.test(b.checks[0]), '只警告對不上的那一列（黑貓 12/21），LALA 12/22 那列對得上', JSON.stringify(b.checks));
+});
+
 // 畫面與設定
 ok(/b\.checks/.test(html.slice(html.indexOf('function bbHtml'), html.indexOf('function bbHtml') + 1500)), '賞味期限區塊顯示比對警告');
 ok(/bbMethodHtml\(p\)/.test(html.slice(html.indexOf('function itemHtml'), html.indexOf('function shipHtml'))), '清單卡片外面顯示物流方式');

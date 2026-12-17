@@ -158,7 +158,7 @@ html.embedded #btnLogin,html.embedded .no-embed{display:none}
    心茶B2B 生產回報  xintea-b2b.html
    ★★★ 可調整設定 ★★★
    ========================================================= */
-const APP_VERSION = 'v2026-12-17-2';
+const APP_VERSION = 'v2026-12-17-3';
 document.getElementById('verFoot').textContent = '版本 ' + APP_VERSION;   // 2026-12-16 UX P2-4：版本放最底部
 const COL_PO = 'xintea_b2b_po';                        // ★★★ Firestore 集合
 const BOX_TYPES = [                                    // ★★★ 箱型按鈕（順序即畫面順序）
@@ -257,20 +257,27 @@ function bbMakeDay(arrive, cal, extra, sameDay){
 function bbBatches(p, rules, cal, extra, calYears){
   const arr = [...new Set(srcOf(p).map(s => s.earliest).filter(Boolean))].sort();
   const all = shipOf(p), sd = y => String(y).slice(5).replace('-', '/').replace(/^0/, '').replace('/0', '/');
+  // 配送單每一列（工作程式寫 ship[].rows；同一張配送單可能混黑貓和 LALA、日期不同）；舊資料沒有 rows 就用 method／arrive／estOut
+  const rowsOf = s => Array.isArray(s.rows) && s.rows.length ? s.rows
+    : (String(s.method || '').split('、').filter(Boolean).length ? String(s.method).split('、').filter(Boolean) : ['']).map(w => ({way:w, arrive:s.arrive || '', estOut:s.estOut || ''}));
   return arr.map(a => {
     // 分批：只看配送大表到貨日＝這批的配送單；對不上任何一張（或舊資料沒有 arrive）就看全部
-    const mine = arr.length > 1 && all.some(s => s.arrive === a) ? all.filter(s => s.arrive === a) : all;
-    // 物流方式看配送單；全部是 LALA／專車才算當天，混在一起照前一天算並警告，還沒查到配送單照前一天算
-    const methods = [...new Set(mine.map(s => String(s.method || '').trim()).filter(Boolean))];
+    const mine = arr.length > 1 && all.some(s => rowsOf(s).some(r => r.arrive === a)) ? all.filter(s => rowsOf(s).some(r => r.arrive === a)) : all;
+    // 物流方式看配送單每一列；全部是 LALA／專車才算當天，混在一起照前一天算並警告，還沒查到配送單照前一天算
+    const methods = [...new Set(mine.flatMap(s => rowsOf(s).map(r => String(r.way || '').trim())).filter(Boolean))];
     const nSame = methods.filter(bbSameDay).length;
     const sameDay = methods.length > 0 && nSame === methods.length, mixed = nSame > 0 && !sameDay;
     const mk = bbMakeDay(a, cal, extra, sameDay);
-    // 2026-12-17 檢查點：以生產單為準，配送大表對不上就提醒（工作程式找配送單時寫入 ship[].arrive／estOut）
+    // 2026-12-17 檢查點：以生產單為準，配送大表每一列對不上就提醒；推估出廠跟「這一列的物流方式該哪天出」比
     const checks = [];
     for (const s of mine) {
-      const no = String(s.no || '').replace(/^心茶配送單-/, '');
-      if (s.arrive && s.arrive !== a) checks.push(`配送單 ${no}：配送大表到貨 ${sd(s.arrive)}，生產單 ${sd(a)}（以生產單為準）`);
-      else if (s.estOut && s.estOut !== mk.date) checks.push(`配送單 ${no}：推估出廠 ${sd(s.estOut)}，我們算製造日 ${sd(mk.date)}，請確認`);
+      const no = String(s.no || '').replace(/^心茶配送單-/, ''), rs = rowsOf(s);
+      for (const r of rs) {
+        const w = rs.length > 1 && r.way ? `（${r.way}）` : '';
+        if (r.arrive && r.arrive !== a) checks.push(`配送單 ${no}${w}：配送大表到貨 ${sd(r.arrive)}，生產單 ${sd(a)}（以生產單為準）`);
+        else if (r.estOut) { const want = bbMakeDay(a, cal, extra, bbSameDay(r.way)).date;
+          if (r.estOut !== want) checks.push(`配送單 ${no}${w}：推估出廠 ${sd(r.estOut)}，我們算 ${sd(want)}，請確認`); }
+      }
     }
     return {arrive:a, make:mk.date, prev:mk.prev, moved:mk.moved, sameDay, mixed, methods, methodUnknown: !methods.length, checks,
       warn: ![a, mk.date].every(x => (calYears || {})[x.slice(0,4)]),
