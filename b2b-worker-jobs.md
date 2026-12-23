@@ -1123,3 +1123,13 @@ Jay：希望一鍵把「心茶 B2C 已經完全入庫」的採購單標示完成
 - 結果記在 `R.newItems`（missing／created／skipped／blocked），網頁卡片「SG 新品項」顯示。
 
 實作狀態：`tests/test-ship-newitem.js` 31/31（切面 1 列 SKU、2 分類、3 批量創建檔庫存 999999／禮盒 0、4 上傳流程 11 種情境，每段先紅燈）。回歸 b2c-lock、hct-batch、ocr-master、rethrow 23、sg-wait 7、shipdate 19、nostock-move 15、ship-parent 9、print-retry 9、worker-listen 5、b2b-lock-dates、prod-refresh 27、qty 53、xt-deleted 40、sg-gone、print-pick 9、ship-ux 48、ship-p1 48、ship-web 29、p2-look 33、hub-match 11 都過（split-rerun 要真的匯入結果檔，這次沒跑；rememberShippable／splitArgs 沒改）。本機 npx serve 看第 2 段卡片：提問三個按鈕、「SG 新品項」區塊都對。還沒驗證：真的 SG——autocompleteIsku 對一般出貨品項查得準不準（第一次正式跑第 2 段時看執行紀錄是否寫「SG 品項都有（N 個 SKU）」，若把明明有的 SKU 列成缺的，選「不建」並回報）；批量創建填 999999 後 SG 庫存是否真的是 999999、訂單是否匯入成功。公司電腦要 pull 並重新啟動 b2b-worker 才生效。
+
+## 34. 按「出貨開始」後在按鈕下面即時顯示進度（Jay 2026-12-24，網頁 xintea-ship-2026-12-24-1）
+
+起因：同仁按了「出貨開始」，進度卡片在三張卡片下面，按鈕附近沒有變化，以為沒按到又按一次。另外選了時段（例如上午）時，同時段第二次只提醒、不擋，真的會送出第二次。
+
+- 按鈕下面顯示：送出中 → 排隊中 → 已經開始運行 → 等你回答／跑完／沒跑完（`liveRun`、`renderLive`）；第 1、2 段的步驟條在執行中顯示即時進度，按提示會捲到詳細卡片。
+- 送出中按鈕鎖住（`sendMain`）。同一時段的正式工作還在排隊或執行 → 擋（`runningBlock`）；換時段、試跑、上一次失敗照舊可以送。
+- 不動：權限與設定、送出工作的格式、工作程式（不用重開）。
+
+實作狀態：`tests/test-ship-live.js`（瀏覽器＋假 Firebase）全過；回歸 test-ship-p1 48、test-ship-ux 48、test-ship-web 29、test-p2-look 33、test-print-pick 9。還沒驗證：正式工作實際跑一次的畫面。
