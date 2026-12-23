@@ -99,6 +99,7 @@
       </details>
       <button id="start1" class="big" disabled>出貨開始</button>
       <div id="why1" class="why"></div>
+      <div id="live1" role="status" aria-live="polite"></div>
       <div class="sub" id="wdHint" style="margin-top:6px"></div>
       <div id="steps1"></div>
       <details class="sub"><summary>ⓘ 這段在做什麼</summary><div style="margin-top:6px">依序：BPM 總表 → 禮盒增加數 → 建 SG 採購單並列印（同仁可以開始做）→ 物流表 → 批次確認 → 整單 → 新竹上傳與託運單 → Drive 抓今天的 PDF。<br>同一天第二次以後的通知請選時段（上午／中午／下午）。<br>資料夾：先用今天的「心茶MMDD」；今天的資料夾已經是別的出廠日，就改用出廠日命名（例 下午包 12/1 → 心茶1201）。新竹出貨日期＝出廠日。</div></details>
@@ -117,6 +118,7 @@
       </details>
       <button id="start2" class="big green" disabled>採購回報完成 → 開始第 2 段</button>
       <div id="why2" class="why"></div>
+      <div id="live2" role="status" aria-live="polite"></div>
       <div id="steps2"></div>
       <details class="sub"><summary>ⓘ 這段在做什麼</summary><div style="margin-top:6px">依序：SG 入庫 → SG出 上傳（含無庫存舊單）→ 拆可出貨／無庫存 → 託運單裁切 → 比對 → 產生列印檔。做完停下來等「送印」、「確認出貨」。<br>「只重傳無庫存」：新接收入庫、要補無庫存單時用，只把無庫存資料夾的單重傳，當成新的一批。</div></details>
     </div>
@@ -155,7 +157,7 @@ const firebaseConfig = {
   messagingSenderId: "175590672953",
   appId: "1:175590672953:web:6304ddce7b45b191529be8"
 };
-const VERSION = 'xintea-ship-2026-12-17-1';
+const VERSION = 'xintea-ship-2026-12-24-1';
 firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth(), db = firebase.firestore();
 const COL = 'xintea_b2b_jobs';
@@ -274,6 +276,20 @@ function labelWarn(runs, label, dry) {
   if (runs.some((j) => (j.label || '') === label)) return { warn: `今天已經有一次「${label}」了，確定不是${['上午', '中午', '下午'].filter((x) => x !== label).join('或')}？` };
   return {};
 }
+/** 按鈕下面的「現在跑到哪」（2026-12-24：同仁按了出貨開始，進度卡片在很下面，以為沒按到又按一次）
+    排隊／執行中的一直顯示；12 小時內做完或失敗的顯示最後一次。沒有就 null */
+function liveRun(jobs, type, nowMs) {
+  const age = (j) => nowMs - Date.parse(j.createdAt);
+  const l = (jobs || []).filter((j) => j.type === type && !j.only && age(j) < 3 * 86400e3).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  const j = l.find((x) => x.status === 'running') || l.find((x) => x.status === 'queued') || l.find((x) => (x.status === 'done' || x.status === 'error') && age(x) < 12 * 3600e3);
+  if (!j) return null;
+  const state = j.status === 'running' && j.ask ? 'ask' : j.status;
+  return { id: j.id, job: j, state, text: { queued: '✅ 已送出，排隊中，輪到就會開始。不用再按一次', running: '🔵 已經開始運行。不用再按一次', ask: '⏸ 停下來等你回答，按這裡去回答', done: '✅ 這次已經跑完', error: '❌ 這次沒有跑完，按這裡看原因' }[state] };
+}
+/** 同一個時段的還在排隊／執行 → 擋（以前只提醒，會真的送出第二次）；換時段照舊可以送 */
+function runningBlock(runs, label, dry) {
+  return !dry && runs.some((j) => (j.label || '') === label && (j.status === 'queued' || j.status === 'running')) ? `${label ? '「' + label + '」' : '出貨'}已經在運行了，不用再按一次` : '';
+}
 /* ---- end P1 UX ---- */
 const STEP_ICON = { todo: '⬜', run: '🔵', ok: '✅', warn: '⚠️', fail: '❌', skip: '➖', static: '' };
 function stepBar(cells, numbered) {
@@ -308,8 +324,9 @@ function fillRun1() {
   if (keep && list.some((c) => c.id === keep)) sel.value = keep;
 }
 $('ver').textContent = VERSION;
-$('steps1').innerHTML = stepBar(S1_STEPS.filter((n) => n !== '重拋單').map((name) => ({ name, state: 'static' })), true);
-$('steps2').innerHTML = stepBar(S2_STEPS.map(([name]) => ({ name, state: 'static' })), true);
+const staticSteps = (n) => stepBar((n === 1 ? S1_STEPS.filter((x) => x !== '重拋單') : S2_STEPS.map(([x]) => x)).map((name) => ({ name, state: 'static' })), true);
+$('steps1').innerHTML = staticSteps(1);
+$('steps2').innerHTML = staticSteps(2);
 /* P1-2：試跑一眼看得出來（卡片黃底＋標籤、按鈕變黃、文字加【試跑】） */
 function applyDry() {
   const txt = { 1: ['出貨開始', '【試跑】出貨開始'], 2: ['採購回報完成 → 開始第 2 段', '【試跑】開始第 2 段'] };
@@ -370,7 +387,26 @@ function fieldNow() {
 }
 function labelNow() {
   const t = todayTW(), from = $('shipFrom').value || t, to = $('shipTo').value || from;
-  return labelWarn(sameDayRuns(lastJobs, Date.now(), md(t), from, to), $('label').value, $('dry1').checked);
+  const runs = sameDayRuns(lastJobs, Date.now(), md(t), from, to), label = $('label').value, dry = $('dry1').checked;
+  const busy = runningBlock(runs, label, dry);
+  return busy ? { block: busy, running: true } : labelWarn(runs, label, dry);
+}
+let sending = false;   // 送出中：按鈕先鎖住，免得連按兩次
+async function sendMain(n, send) {
+  if (sending) return false;
+  sending = true; updateActions(); $('live' + n).innerHTML = '<div class="note">⏳ 送出中…</div>';
+  try { await send(); return true; }
+  catch (e) { alert('送出失敗：' + e.message); return false; }
+  finally { sending = false; updateActions(); renderLive(); }
+}
+function renderLive() {
+  if (sending) return;
+  [[1, 'b2cStart', stepsView1], [2, 'b2cShip', stepsView2]].forEach(([n, type, view]) => {
+    const v = user ? liveRun(lastJobs, type, Date.now()) : null;
+    $('live' + n).innerHTML = !v ? '' : `<div class="note${v.state === 'error' ? ' bad' : ''}" style="cursor:pointer" onclick="$('jobs').scrollIntoView({ behavior: 'smooth', block: 'start' })"><b>${v.job.dryRun ? '【試跑】' : ''}${esc(v.text)}</b>\n${esc(tw(v.job.createdAt))}　${esc(v.job.by || '')}${v.job.label ? '　' + esc(v.job.label) : ''}　（按這裡看詳細進度）</div>`;
+    const live = v && (v.state === 'queued' || v.state === 'running' || v.state === 'ask');
+    $('steps' + n).innerHTML = live ? stepBar(view(v.job)) : staticSteps(n);
+  });
 }
 function updateActions() {
   const errs = fieldNow();
@@ -378,10 +414,10 @@ function updateActions() {
   const field = (keys) => keys.filter((k) => errs[k]).map((k) => FIELD_NAMES[k]).join('、');
   const why = (gate, keys, flow) => blockReason({ user: !!user, allowed: can(gate), worker: W.state, field: field(keys), flow });
   const lw = labelNow();   // P1-3：今天已跑過一次卻沒選時段 → 擋；同時段重複 → 只提醒
-  $('err_label').textContent = lw.block || lw.warn || ''; $('err_label').className = lw.block ? 'ferr' : 'fwarn';
+  $('err_label').textContent = lw.running ? '' : lw.block || lw.warn || ''; $('err_label').className = lw.block ? 'ferr' : 'fwarn';
   const r1 = why('start1', ['windowDays', 'hctDate'], lw.block), r2 = why('start2', ['mmdd']), r3 = why('start2', []);   // 結案跟第 2 段同一個權限
-  $('start1').disabled = !user || !can('start1') || !!r1; $('why1').textContent = r1 ? '⚠ ' + r1 : '';
-  $('start2').disabled = !user || !can('start2') || !!r2; $('why2').textContent = r2 ? '⚠ ' + r2 : '';
+  $('start1').disabled = sending || !user || !can('start1') || !!r1; $('why1').textContent = r1 ? '⚠ ' + r1 : '';
+  $('start2').disabled = sending || !user || !can('start2') || !!r2; $('why2').textContent = r2 ? '⚠ ' + r2 : '';
   $('lockScan').disabled = !user || !can('start2') || !!r3; $('why3').textContent = r3 ? '⚠ ' + r3 : '';
 }
 /* 卡片上的按鈕：權限＋工作程式＋流程原因 */
@@ -472,7 +508,7 @@ $('start1').onclick = async () => {
   const today = lastJobs.filter((j) => j.type === 'b2cStart' && !j.dryRun && j.status !== 'error' && j.mmdd === md(t));
   if (!label && !dry && today.length && !confirm('今天已經跑過「出貨開始」了。第二次通知請選「上午／中午／下午」時段，不然禮盒工具會擋下來。仍要送出？')) return;
   if (!confirm(`${dry ? '【試跑】' : ''}開始第 1 段${label ? '（' + label + '）' : ''}？\n最早可出廠日：${range}\n禮盒工具抓未來 ${windowDays} 天${lastWD && lastWD !== windowDays ? '（上一次是 ' + lastWD + ' 天，這次改了）' : ''}${hctDate ? '\n新竹出貨日期用 ' + hctDate : ''}`)) return;
-  try { await addJob({ type: 'b2cStart', label, windowDays, dryRun: dry, hctDate: hctDate || null, mmdd: md(t), shipFrom, shipTo }); } catch (e) { alert('送出失敗：' + e.message); }
+  await sendMain(1, () => addJob({ type: 'b2cStart', label, windowDays, dryRun: dry, hctDate: hctDate || null, mmdd: md(t), shipFrom, shipTo }));
 };
 $('start2').onclick = async () => {
   const dry = $('dry2').checked; const retryOnly = $('retry2').checked;
@@ -484,7 +520,7 @@ $('start2').onclick = async () => {
   if (e2.mmdd) { updateActions(); return alert(e2.mmdd); }
   const what = dry ? '只檢查，不會入庫、不會上傳。' : retryOnly ? '會在 SG 入庫，然後只重傳無庫存資料夾裡的單（不傳新的 SG出），當成新的一批。' : '會在 SG 入庫、上傳 SG出，請確認同仁已經接收採購單。';
   if (!confirm(`${dry ? '【試跑】' : ''}開始第 2 段${retryOnly ? '（只重傳無庫存）' : ''}？\n${pick ? pick.text : '心茶' + mmdd + '（進階：直接打的 MMDD）'}\n\n${what}`)) return;
-  try { await addJob(Object.assign({ type: 'b2cShip', mmdd, dryRun: dry, retryOnly }, pick ? { parent: pick.id } : {})); $('retry2').checked = false; } catch (e) { alert('送出失敗：' + e.message); }
+  if (await sendMain(2, () => addJob(Object.assign({ type: 'b2cShip', mmdd, dryRun: dry, retryOnly }, pick ? { parent: pick.id } : {})))) $('retry2').checked = false;
 };
 window.rerunGiftbox = async (id) => {
   const j = lastJobs.find((x) => x.id === id) || {};
@@ -608,6 +644,7 @@ function statusPill(j) {
   return `<span class="pill ${m[1]}">${m[0]}</span>`;
 }
 function renderJobs() {
+  renderLive();
   children = {};
   for (const j of lastJobs) if (j.parent) (children[j.parent] = children[j.parent] || []).push(j);
   fillRun1();
