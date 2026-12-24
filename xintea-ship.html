@@ -157,7 +157,7 @@ const firebaseConfig = {
   messagingSenderId: "175590672953",
   appId: "1:175590672953:web:6304ddce7b45b191529be8"
 };
-const VERSION = 'xintea-ship-2026-12-24-1';
+const VERSION = 'xintea-ship-2026-12-24-2';
 firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth(), db = firebase.firestore();
 const COL = 'xintea_b2b_jobs';
@@ -165,6 +165,7 @@ const GATES = [
   ['start1', '① 出貨開始'],
   ['batchOverride', '批次確認條件不符時放行'],
   ['start2', '② 開始第 2 段'],
+  ['overReceive', '接收超過採購時放行入庫'],
   ['print', '送印'],
   ['confirmShip', '確認出貨'],
 ];
@@ -745,6 +746,7 @@ function renderShip(j) {
   h += stepBar(stepsView2(j));
   if (r.stockIn) {
     h += `<h3>入庫</h3>` + (r.stockIn.done.length ? r.stockIn.done.map((x) => `<div>PO-${esc(x.po)}：${esc(x.items.join('、'))}${x.dryRun ? '（試跑）' : ''}</div>`).join('') : '<div class="sub">沒有要入庫的品項</div>');
+    if ((r.stockIn.overs || []).length) h += r.stockIn.overs.map((x) => `<div class="note">⚠ PO-${esc(x.po)} 接收超過採購 → ${esc(x.decision)}${x.by ? '（' + esc(x.by) + '）' : ''}\n${esc(x.items.join('\n'))}</div>`).join('');
     if (r.stockIn.partial.length) h += `<div class="sub">還沒全部接收：${esc(r.stockIn.partial.map((x) => `PO-${x.po}（${x.notReceived.join('、')}）`).join('；'))}</div>`;
   }
   if (r.newItems) { const n = r.newItems;   // 2026-12-17：上傳 SG出 前發現 SG 缺的品項

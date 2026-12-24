@@ -1133,3 +1133,11 @@ Jay：希望一鍵把「心茶 B2C 已經完全入庫」的採購單標示完成
 - 不動：權限與設定、送出工作的格式、工作程式（不用重開）。
 
 實作狀態：`tests/test-ship-live.js`（瀏覽器＋假 Firebase）全過；回歸 test-ship-p1 48、test-ship-ux 48、test-ship-web 29、test-p2-look 33、test-print-pick 9。還沒驗證：正式工作實際跑一次的畫面。
+
+## 接收超過採購 → 入庫前先問人（2026-12-24，b2c-ship-2026-12-24-1）
+
+- 起因：PO-821 手機接收後，電腦舊畫面又按一次全部接收，8 款多收 12 個，入庫程式照接收數入庫。
+- 第 2 段入庫前檢查每款「接收＞採購、且還沒入完」，用 SG 採購單的 history 說明原因（同款同數量 60 分鐘內收兩次＝疑似重複）。
+- 選項：只入採購數量／通過，照接收數入庫／不通過，這張先不入庫。權限 gate：`overReceive`（出貨頁設定可改成只限管理者）。
+- 「只入採購數量」記在 B2B 資料夾的 over-receive.json，接收數沒變就不再問。結果寫在 result.stockIn.overs。
+- 測試：`node tests/test-over-receive.js <放 b2c-ship.js 的資料夾>`
