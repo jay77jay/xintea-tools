@@ -4,7 +4,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const HTML = path.resolve(process.argv[2] || path.join(__dirname, '..', 'xintea-giftbox.html'));
-const html = fs.readFileSync(HTML, 'utf8');
+const html = fs.readFileSync(HTML, 'utf8').replace(/\r\n/g, '\n');
 const from = html.indexOf('function itemsForThreshold('), to = html.indexOf('// ---------- Parse xlsx ----------');
 const fromB = html.indexOf('function baseOrderNo(');
 const toB = html.indexOf('\n}\n', fromB) + 3;
@@ -109,6 +109,36 @@ check('不同訂單同料號：一張刪除、另一張新增，不能互抵', [
   snap('2026-11-21', '2026-11-30', [...BASE, ['#229-1', 'A', 150, '2026-11-20']]),
   snap('2026-11-23', '2026-11-30', [...BASE, ['#229-1', 'A', 150, '2026-11-20', '訂單刪除'], ['#330-1', 'A', 150, '2026-11-24']]),
 ], 'A', 300, 150);
+
+// ---- 外廠製作（出庫倉別不是俬儲，例如 百悅食品；2026-12-24）----
+check('已請購的訂單，這次總表改由外廠製作：算減少進紅框', [
+  snap('2026-12-20', '2026-12-29', BASE, { isBaseline: true }),
+  snap('2026-12-23', '2026-12-29', [...BASE, ['#370-1', 'A', 43, '2026-12-29']]),
+  snap('2026-12-24', '2026-12-30', [...BASE], { outsideKeys: ['#370-1'] }),
+  snap('2026-12-25', '2026-12-31', [...BASE], { outsideKeys: ['#370-1'] }),
+], 'A', 43, 43);
+check('一開始就是外廠製作：不請購、也不算減少', [
+  snap('2026-12-23', '2026-12-29', BASE, { isBaseline: true }),
+  snap('2026-12-24', '2026-12-30', [...BASE], { outsideKeys: ['#371-1'] }),
+], 'A', 0, 0);
+{
+  const i = html.indexOf('function makerOf('), j = html.indexOf('\n}\n', i) + 3;
+  let ok = false;
+  if (i > 0) {
+    vm.runInContext(html.slice(i, j) + ';this.makerOf = makerOf;', ctx);
+    ok = [['俬儲', 'own'], ['俬儲空間', 'own'], ['', 'own'], ['均茂', 'junmao'], ['百悅食品', 'outside'], ['以後的新廠商', 'outside']].every(([w, x]) => ctx.makerOf(w) === x);
+  }
+  results.push(ok);
+  console.log(`${ok ? '✅' : '❌'} 出庫倉別分類：俬儲／空白＝自己做、均茂、其他名稱一律外廠`);
+  const k = html.indexOf('function detectVanishedOrders('), l = html.indexOf('\n}\n', k) + 3;
+  vm.runInContext('var isBoxSku = () => true, snapDisp = () => "";' + html.slice(k, l) + ';this.vanished = detectVanishedOrders;', ctx);
+  const a = snap('2026-12-23', '2026-12-29', [...BASE, ['#370-1', 'A', 43, '2026-12-29']]);
+  const v1 = ctx.vanished(a, snap('2026-12-24', '2026-12-30', [...BASE], { outsideKeys: ['#370-1'] })).length;
+  const v2 = ctx.vanished(a, snap('2026-12-24', '2026-12-30', [...BASE])).length;
+  const ok2 = v1 === 0 && v2 === 1;
+  results.push(ok2);
+  console.log(`${ok2 ? '✅' : '❌'} 改由外廠的訂單不算「訂單消失」（${v1}，應 0）；真的消失照樣提醒（${v2}，應 1）`);
+}
 
 const bad = results.filter((x) => !x).length;
 console.log(bad ? `失敗 ${bad}/${results.length}` : `全部通過 ${results.length}/${results.length}`);

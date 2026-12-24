@@ -489,7 +489,7 @@
     <div class="title-block">
       <div class="eyebrow">心茶 · 出貨</div>
       <h1>禮盒製作每日增加數</h1>
-      <div class="subtitle">逐日上傳「廠商訂單確認」總表，自動排除已刪除/結案訂單與均茂免製作品項，依料號計算每日應增加製作的禮盒數</div>
+      <div class="subtitle">逐日上傳「廠商訂單確認」總表，自動排除已刪除/結案訂單、均茂與其他外廠（例如百悅食品）製作的品項，依料號計算每日應增加製作的禮盒數</div>
     </div>
     <div class="who" id="who"></div>
   </header>
@@ -866,6 +866,10 @@
 <script>
 // ============================================================
 // 版本紀錄（每次有邏輯或功能異動，記得在這裡加一行＋更新 APP_VERSION）
+// v1.24.0（2026-12-24）：★外廠製作的訂單不再請購。11/30 起總表的「出庫倉別」多了「百悅食品」，舊版只認得「均茂」這個名字，
+//                        百悅做的訂單被當成我們要做的，12/21～12/23 採購單多開 152 個（AA00370 就有 51 個）。
+//                        改成反過來認：只有「俬儲」（或空白）才算我們做，其他名稱一律當外廠排除，以後再換廠商也不會漏。
+//                        已經請購過、這次總表是外廠製作的訂單 → 進「減少」紅框（標「外廠製作」），由使用者決定記錄或忽略。
 // v1.23.0（2026-12-16）：外觀統一成心茶工作台（淺灰底、藍色主色、黑體，不再載 Google Fonts）；嵌在工作台裡時藏標題區、
 //                        登入交給外框；版本號移到頁面最底部。計算邏輯與資料都沒改。
 // v1.22.0（2026-11-23）：★重拋單不再重複請購。11/23 #20261108143031221：心茶把 -1 標「訂單刪除」、重開 -2「新增」（A020011×150，
@@ -1029,8 +1033,8 @@
 //                        忽略原因下拉選單、紅框警示掃描全部歷史快照
 // v1.0.0：初始版本（新增/異動/刪除/結案判斷、均茂排除、SG採購單匯出、全品項健康檢查）
 // ============================================================
-const APP_VERSION = 'v1.23.0';
-const APP_VERSION_DATE = '2026-12-16';
+const APP_VERSION = 'v1.24.0';
+const APP_VERSION_DATE = '2026-12-24';
 console.log(`心茶 出貨 禮盒製作每日增加數 ${APP_VERSION}（${APP_VERSION_DATE}）`);
 
 const STORAGE_KEY = 'xincha-giftbox-snapshots';
@@ -1220,6 +1224,14 @@ function excessStockNoteBlock(){
 }
 
 // 只有 A / B 開頭的料號才算是「禮盒」；用來過濾掉舊資料裡可能殘留的非禮盒品項
+// 這一列由誰製作（看總表「出庫倉別」）：own＝我們做、junmao＝均茂（另有備貨清單）、outside＝其他外廠（例如 百悅食品）
+// 只認得「俬儲」是自己做的，其他沒看過的名稱都不請購；舊格式沒有這一欄（空白）視同自己做
+function makerOf(warehouse){
+  const w = String(warehouse || '').trim();
+  if (!w || w.includes('俬儲')) return 'own';
+  return w === '均茂' ? 'junmao' : 'outside';
+}
+
 function isBoxSku(sku){
   const c = String(sku).charAt(0).toUpperCase();
   return c === 'A' || c === 'B';
@@ -1400,6 +1412,15 @@ function ledgerStep(ledger, prevSnap, latestSnap){
     }
     // 客戶確認中、或其他未知狀態：帳本不動（不扣、之後恢復也不重複算）
   });
+  // 已經請購過、這次總表寫由外廠製作的訂單：我們不用做 → 算減少進紅框
+  // （留墓碑：同單號同料號之後又改回我們做的話可以抵）
+  (latestSnap.outsideKeys || []).forEach(key => {
+    const c = ledger.get(key);
+    if (!c || latestByKey.has(key)) return;
+    pairAdd(p, 'dec', c.sku, c.name, c.qty, { key, status: '外廠製作' });
+    ledger.delete(key);
+    tombAdd(ledger, { key }, c, p, p.decLines[p.decLines.length - 1]);
+  });
   // 這次總表裡完全找不到的 key：無法分辨是出貨完成還是被刪除，安全起見不扣、帳本也不動
   // （真的憑空消失的訂單由「訂單消失」紅框另外提醒）
   return p;
@@ -1531,6 +1552,8 @@ function parseOrderFile(file, shipTo){
         let skippedNoShipDate = 0;
         let skippedStatus = 0;
         let excludedWarehouseQty = 0;
+        const outsideKeys = [];  // 外廠製作（非俬儲、非均茂）的訂單 key，不請購；給帳本跟「訂單消失」判斷用
+        const outsideMakers = {}; // 外廠名稱 -> 還要出貨的數量（新增/異動）
         const excludedNonBoxSkuCount = new Set(); // 非 A/B 開頭，料件/配件，不算禮盒
         let excludedNonBoxQty = 0;
         const orderSet = new Set();
@@ -1558,7 +1581,13 @@ function parseOrderFile(file, shipTo){
 
           // 均茂：現貨只需包裝，不需要製作 → 排除在「需要製作」的統計之外，但保留完整明細供「均茂備貨清單」使用
           const warehouseVal = idxWarehouse!==undefined && row[idxWarehouse] ? String(row[idxWarehouse]).trim() : '';
-          if (warehouseVal === '均茂'){
+          const maker = makerOf(warehouseVal);
+          if (maker === 'outside'){
+            if (keyVal) outsideKeys.push(keyVal);
+            outsideMakers[warehouseVal] = (outsideMakers[warehouseVal] || 0) + (statusVal === '新增' || statusVal === '異動' ? qty : 0);
+            continue;
+          }
+          if (maker === 'junmao'){
             if (!excludedWarehouseItems[skuStr]) excludedWarehouseItems[skuStr] = {name, qty:0};
             excludedWarehouseItems[skuStr].qty += qty;
             excludedWarehouseQty += qty;
@@ -1606,7 +1635,7 @@ function parseOrderFile(file, shipTo){
           skippedOutOfWindow, skippedNoShipDate, skippedStatus,
           excludedWarehouseQty, excludedWarehouseSkuCount: Object.keys(excludedWarehouseItems).length,
           excludedNonBoxQty, excludedNonBoxSkuCount: excludedNonBoxSkuCount.size,
-          warehouseLines,
+          warehouseLines, outsideKeys, outsideMakers,
           formatType
         });
       } catch(err){
@@ -2025,8 +2054,10 @@ function diffOrderContent(prevSnap, latestSnap){
   // 讓總數看起來「減少」，其實只是走完流程而已，不是內容被改
   const isCounted = r => r.status === '新增' || r.status === '異動' || r.status === '結案';
 
+  const outside = new Set(latestSnap.outsideKeys || []); // 這次改列外廠製作的，不是內容被改
   const prevByOrder = new Map();
   prevSnap.rawLines.forEach(r => {
+    if (outside.has(r.key)) return;
     if (!r.orderNo || !isBoxSku(r.sku) || !isCounted(r)) return;
     const base = baseOrderNo(r.orderNo);
     if (!prevByOrder.has(base)) prevByOrder.set(base, []);
@@ -2111,8 +2142,10 @@ async function dismissOrderChange(prevUploadedAt, latestUploadedAt, orderNo){
 // 這屬於偶發但需要人工核實的事件，比照「品項減少」紅框：持續顯示、掃描全部歷史，不會自動翻篇消失。
 function detectVanishedOrders(prevSnap, latestSnap){
   if (!prevSnap.rawLines || !latestSnap.rawLines) return [];
+  const outside = new Set(latestSnap.outsideKeys || []); // 還在總表裡、只是由外廠製作，不是消失
   const prevActiveOrders = new Map();
   prevSnap.rawLines.forEach(r => {
+    if (outside.has(r.key)) return;
     if (!r.orderNo || !isBoxSku(r.sku)) return;
     if (r.status === '新增' || r.status === '異動' || r.status === '客戶確認中'){
       const base = baseOrderNo(r.orderNo);
@@ -2911,6 +2944,8 @@ uploadBtn.addEventListener('click', async () => {
       items: parsed.items,
       rawLines: parsed.rawLines,
       warehouseLines: parsed.warehouseLines,
+      outsideKeys: parsed.outsideKeys,
+      outsideMakers: parsed.outsideMakers,
       lineCount: parsed.lineCount,
       orderCount: parsed.orderCount,
       windowDays, shipTo,
@@ -2937,6 +2972,8 @@ uploadBtn.addEventListener('click', async () => {
     if (parsed.skippedOutOfWindow) extra += `，${parsed.skippedOutOfWindow} 筆因製作許可日超過上限被排除`;
     if (parsed.skippedNoShipDate) extra += `，${parsed.skippedNoShipDate} 筆因缺少製作許可日/出廠日被排除`;
     if (parsed.excludedWarehouseQty) extra += `，均茂免製作品項另排除 ${parsed.excludedWarehouseSkuCount} 種共 ${parsed.excludedWarehouseQty} 個`;
+    const outsideNote = Object.entries(parsed.outsideMakers).map(([w, q]) => `${w} ${q} 個`).join('、');
+    if (outsideNote) extra += `，外廠製作不請購：${outsideNote}`;
     if (parsed.excludedNonBoxQty) extra += `，非A/B開頭料件另排除 ${parsed.excludedNonBoxSkuCount} 種共 ${parsed.excludedNonBoxQty} 個`;
     if (!saved) extra += '（注意：資料儲存失敗，重新整理頁面可能會遺失這筆紀錄，建議先匯出 CSV 備份）';
     const labelTxt = label ? `「${label}」` : '';
@@ -3005,7 +3042,7 @@ function snapPillHtml(s){
   return `
     <div class="snap-pill ${s.isBaseline?'baseline':''}">
       <span class="d">${s.date}${s.label?` <span style="font-weight:400;color:var(--ink-soft);">(${escapeHtml(s.label)})</span>`:''}</span>
-      <span class="c">${Object.keys(s.items).length} 品項 · ${s.orderCount||0} 訂單${s.shipTo?` · 許可日≤${s.shipTo.slice(5)}(未來${s.windowDays}天)`:''}${s.excludedWarehouseQty?` · 均茂免做${s.excludedWarehouseQty}個`:''}</span>
+      <span class="c">${Object.keys(s.items).length} 品項 · ${s.orderCount||0} 訂單${s.shipTo?` · 許可日≤${s.shipTo.slice(5)}(未來${s.windowDays}天)`:''}${s.excludedWarehouseQty?` · 均茂免做${s.excludedWarehouseQty}個`:''}${Object.entries(s.outsideMakers||{}).map(([w,q]) => ` · ${escapeHtml(w)}製作${q}個`).join('')}</span>
       ${s.isBaseline ? '<span class="tag">基準 A</span>' : `<button class="btn-gold-ghost" onclick="setBaseline('${s.uploadedAt}')">設為基準</button>`}
       <button class="btn-danger-ghost" onclick="deleteSnapshot('${s.uploadedAt}')">刪除</button>
     </div>
@@ -3696,7 +3733,7 @@ function render(){
     const negAlertBlock = negativeItems.length ? `
       <div class="neg-alert">
         <div class="neg-alert-title">⚠ 以下品項數量減少，請確認是否已經多做，不要重複製作（可能是之前某一天發生的，尚未處理）</div>
-        <div style="font-size:11.5px;color:var(--ink-soft);margin-bottom:8px;">只有兩種情況會列在這裡：① 已經算進增加數（採購單）的訂單，key 還在、也還在這次範圍內，但數量真的變少；② 已經算進增加數的訂單被刪除／取消。訂單只是因為製作許可日超出這次抓的天數而不在範圍內，不會列在這裡（之後進到範圍內會自動算成增加）。減少不會自動從採購單扣掉，也不會抵銷同料號其他訂單的增加。</div>
+        <div style="font-size:11.5px;color:var(--ink-soft);margin-bottom:8px;">只有三種情況會列在這裡：① 已經算進增加數（採購單）的訂單，key 還在、也還在這次範圍內，但數量真的變少；② 已經算進增加數的訂單被刪除／取消；③ 已經算進增加數，但這次總表的出庫倉別是別家（標「外廠製作」），我們不用做。訂單只是因為製作許可日超出這次抓的天數而不在範圍內，不會列在這裡（之後進到範圍內會自動算成增加）。減少不會自動從採購單扣掉，也不會抵銷同料號其他訂單的增加。</div>
         ${negativeItems.map(it => {
           const evidenceHtml = (it.splitReissueEvidence && it.splitReissueEvidence.length) ? `
             <div style="margin-top:6px;padding:8px 12px;background:var(--info-bg);border:1px solid var(--info);border-radius:8px;font-size:12px;color:var(--ink);">
