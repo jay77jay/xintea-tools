@@ -1141,3 +1141,14 @@ Jay：希望一鍵把「心茶 B2C 已經完全入庫」的採購單標示完成
 - 選項：只入採購數量／通過，照接收數入庫／不通過，這張先不入庫。權限 gate：`overReceive`（出貨頁設定可改成只限管理者）。
 - 「只入採購數量」記在 B2B 資料夾的 over-receive.json，接收數沒變就不再問。結果寫在 result.stockIn.overs。
 - 測試：`node tests/test-over-receive.js <放 b2c-ship.js 的資料夾>`
+
+## 35. 黑貓託運單檔名沒寫「黑貓」也讀得到；沒讀進去的檔案用紅框列出（Jay 2026-12-28，`xintea_stage2.py`、網頁 xintea-ship-2026-12-28-1）
+
+起因：心茶用 LINE 補傳的黑貓託運單，檔名只有「托運單＋單號」。`xintea_stage2.py pdfs` 只靠檔名認黑貓 → 送去裁切、認不出物流商 → 5 單的託運單沒上傳，提醒混在黃色小字裡沒人看到。
+
+- `is_tcat()`：檔名有「黑貓」，或 PDF 文字層有「契約月結」＋「包裹查詢號碼」＋9 開頭 12 碼單號（有字的每一頁都要符合）→ 不裁切、直接上傳，結果記在 `tcat_by_content`。關鍵字在 PDF 裡會被拆成兩行，要連換行一起去掉再比。
+- 沒讀進去的檔案，提醒開頭加 🛑（`NOT_READ`）、排最前面、同一個檔只講一次，並寫怎麼處理。出貨頁 `pdfWarnings()` 把 🛑 開頭的放紅框，其他照舊黃框。
+- 不動：權限與設定、工作格式、`b2c-ship.js`（工作程式不用重開，Python 每次執行都讀最新檔）。
+- 限制：圖片檔（沒有文字層）的黑貓認不出來，會進紅框；Drive 只抓「當天日期開頭」的檔，LINE 傳來的要自己放進 `心茶MMDD`。
+
+實作狀態：`py -3 tests/test-tcat-by-content.py` 13/13（舊版 9 項紅燈）、`tests/test-ship-notread.js` 9/9。12/28 整個資料夾的副本：黑貓改回原檔名後認得出，其他檔的上傳清單不變，5 單都比對得到。回歸 split-rerun 12、ship-p1 48、ship-ux 48、ship-web 29、ship-parent 9、print-pick 9、ship-live 全過。`xintea_stage2.py` 備份 `.bak_2026-12-28`。還沒驗證：正式工作實際跑一次的畫面。

@@ -157,7 +157,7 @@ const firebaseConfig = {
   messagingSenderId: "175590672953",
   appId: "1:175590672953:web:6304ddce7b45b191529be8"
 };
-const VERSION = 'xintea-ship-2026-12-24-2';
+const VERSION = 'xintea-ship-2026-12-28-1';
 firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth(), db = firebase.firestore();
 const COL = 'xintea_b2b_jobs';
@@ -722,13 +722,19 @@ function renderStart(j) {
   if (logs.length) h += `<details ${j.status === 'running' ? 'open' : ''}><summary class="sub" style="margin-top:8px">執行紀錄</summary><pre class="log">${esc(logs.join('\n'))}</pre></details>`;
   return h + '</div>';
 }
+// 2026-12-28：開頭 🛑 的＝有檔案沒讀進去（xintea_stage2.py 的 NOT_READ），這幾單不會出貨 → 紅框單獨一條一條列；其他提醒照舊黃框
+function pdfWarnings(list) {
+  const w = list || [], miss = w.filter((x) => x.startsWith('🛑')), rest = w.filter((x) => !x.startsWith('🛑'));
+  return (miss.length ? `<div class="note bad"><b>有 ${miss.length} 個檔案沒有讀進去，裡面的訂單不會出貨，請先處理：</b>\n${miss.map(esc).join('\n')}</div>` : '')
+    + (rest.length ? `<div class="note">⚠ ${esc(rest.join('；'))}</div>` : '');
+}
 function renderOcr(j) {
   const r = j.result || j.partial || {};
   let h = `<div class="card"><div class="row" style="justify-content:space-between"><b>🔍 先 OCR 心茶${esc(r.mmdd || j.mmdd || '')}${r.shipDate ? ' → 出廠日 ' + esc(r.shipDate.slice(5).replace('-', '/')) : ''}${j.drive ? '（再抓 Drive）' : j.auto ? '（第 1 段自動排）' : ''}</b>${statusPill(j)}</div>
     <div class="sub">${esc(tw(j.createdAt))}　${esc(j.by || '')}　${esc(r.step || '')}</div>`;
   if (j.error) h += `<div class="note bad">❌ ${esc(j.error)}</div>`;
   if (r.drive) h += `<div>Drive：今天 ${r.drive.found} 個，新下載 ${r.drive.downloaded}</div>`;
-  if (r.pdfs) h += `<div>解析 ${(r.pdfs.pdfs || []).length} 個 PDF${r.pdfs.master ? '（含總表）' : ''}</div>` + ((r.pdfs.warnings || []).length ? `<div class="note">⚠ ${esc(r.pdfs.warnings.join('；'))}</div>` : '');
+  if (r.pdfs) h += `<div>解析 ${(r.pdfs.pdfs || []).length} 個 PDF${r.pdfs.master ? '（含總表）' : ''}</div>` + pdfWarnings(r.pdfs.warnings);
   if (r.ocr) h += `<div>認出 <b>${r.ocr.matched}</b> 張、要人工 <b>${r.ocr.manual}</b> 張${r.ocr.dup ? `<span class="sub">（${r.ocr.dup} 個檔之前解析過，跳過）</span>` : ''}</div>`;
   if (r.shipment && r.shipment.unmatched) h += `<div class="sub">待人工比對池還有 ${r.shipment.unmatched} 筆（到 shipment.html ② 處理）</div>`;
   const logs = j.log || [];
@@ -755,7 +761,7 @@ function renderShip(j) {
       + (n.skipped && n.skipped.length ? `<div class="sub">沒建（這幾單會進無庫存）：${esc(n.skipped.join('、'))}</div>` : ''); }
   if (r.uploads) h += `<h3>SG出</h3><table>${r.uploads.map((u) => `<tr><td>${esc(u.kind)}</td><td>${esc(u.name)}</td><td>${u.dryRun ? '試跑' : `成功 ${u.ok}／失敗 ${u.fail}`}</td></tr>`).join('')}</table>`;
   if (r.split) h += `<h3>拆檔</h3><div>可出貨 <b>${r.split.success_orders}</b> 單、無庫存 <b>${r.split.fail_orders}</b> 單</div>`;
-  if (r.pdfs && r.pdfs.warnings && r.pdfs.warnings.length) h += `<div class="note">⚠ ${esc(r.pdfs.warnings.join('；'))}</div>`;
+  if (r.pdfs) h += pdfWarnings(r.pdfs.warnings);
   const s = r.shipment;
   if (s) {
     h += `<h3>比對</h3>`;
