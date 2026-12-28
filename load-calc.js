@@ -27,6 +27,30 @@
     const c = [-1, 0, 1].map((k) => `${+near.slice(0, 4) + k}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`).filter(isYmd);
     return c.sort((a, b) => Math.abs(Date.parse(a) - Date.parse(near)) - Math.abs(Date.parse(b) - Date.parse(near)))[0] || '';
   }
+  /* 短品名：盒型＋幾入（天地盒 12入）。同盒型同入數有好幾款時才補差別（茶點款、顏色…），還分不出來就補料號，避免做錯款 */
+  function nameParts(sku, name) {
+    let s = String(name || '').trim(); if (!s) return { base: sku, more: [] };
+    let head = ''; for (let m; (m = s.match(/^(《[^》]*》|【停用】)_?\s*/));) { head = m[1]; s = s.slice(m[0].length); }
+    let m = s.match(/^茶葉.*?-\s*(.+?)\s*【\s*(\d+克)/); if (m) return { base: `${m[1]}茶葉 ${m[2]}`, more: [] };
+    m = s.match(/^【\s*(.+?)\s*】\s*(.*?)[_\s]*(\d+)入/); if (m) return { base: `${m[1]} ${m[2]} ${m[3]}入`.replace(/\s+/g, ' '), more: [] };
+    const seg = s.split('_').map((x) => x.trim()).filter(Boolean), box = seg.find((x) => /盒/.test(x) && !/\d盒/.test(x));
+    if (!box) return { base: s.length > 18 ? s.slice(0, 18) + '…' : s, more: [] };
+    const lead = seg.map((x) => x.match(/^(\d+)盒?入/)).filter(Boolean)[0], all = [...s.matchAll(/(\d+)盒?入/g)], n = lead ? lead[1] : all.length ? all[all.length - 1][1] : '';
+    const more = seg.filter((x) => x !== box && !/xiincha/i.test(x)).map((x) => x.replace(/^(\d+)盒?入/, '').replace(/([款組選])\d+入$/, '$1').trim()).filter(Boolean);
+    const odd = n ? '' : (seg.find((x) => /試吃|空盒/.test(x)) || '');   // 沒有入數的：寫明是試吃品或空盒
+    return { base: box.replace('禮盒', '盒') + (n ? ` ${n}入` : odd ? ` ${odd}` : ''), more: more.concat(head.replace(/[《》]/g, '')).filter(Boolean) };
+  }
+  function shortNames(list) {
+    const p = {}; (list || []).forEach((x) => { if (x && x.sku && !(x.sku in p)) p[x.sku] = nameParts(x.sku, x.name); });
+    const out = {};
+    Object.keys(p).forEach((k) => {
+      let rivals = Object.keys(p).filter((o) => o !== k && p[o].base === p[k].base); const add = [];
+      for (const d of p[k].more) { if (!rivals.length) break; const rest = rivals.filter((o) => p[o].more.includes(d)); if (rest.length < rivals.length) { add.push(d); rivals = rest; } }
+      if (rivals.length) add.push(k);
+      out[k] = p[k].base + (add.length ? `（${add.join('・')}）` : '');
+    });
+    return out;
+  }
   const mondayOnOrAfter = (d) => addDays(d, (8 - dow(d)) % 7);
   /** 沒有到貨區間：跟著週一那一輪；週一當天（或之後）才新增、或過了週一沒做完 → 下一輪 */
   function softDue(ship, added, cal, today) {
@@ -44,29 +68,31 @@
     return { ship, due: maxD(maxD(cal.prev(ship), added && added <= ship ? added : ''), today), hard: true, first, mismatch: !!o.ship && o.ship !== ship };
   }
 
-  function b2cItems(b2c, cal, today, warnings) {
+  const isLate = (ship, today, over) => ship < today || (ship === today && over);   // 過了該寄出的日子（當天下班後也算）
+  // base＝從哪天開始算還能做：上班時間內是今天，下班後或休假日是下一個工作天
+  function b2cItems(b2c, cal, today, base, over, warnings) {
     const items = [], left = {};
     (b2c.pos || []).forEach((p) => (p.items || []).forEach((i) => { const n = Math.max(0, num(i.qty) - num(i.rec)); if (n) left[i.sku] = (left[i.sku] || 0) + n; }));
     const snap = b2c.snapAt ? Date.parse(b2c.snapAt) : 0;
     const inPo = (o) => (!b2c.shipTo || o.permit <= b2c.shipTo) && !(snap && Date.parse(String(o.added).replace(' ', 'T') + '+08:00') > snap);
-    const orders = (b2c.orders || []).map((o) => Object.assign({ o, issued: inPo(o) }, dueOf(o, cal, today)));
+    const orders = (b2c.orders || []).map((o) => Object.assign({ o, issued: inPo(o) }, dueOf(o, cal, base)));
     const sum = (f) => orders.filter(f).reduce((a, x) => a + num(x.o.qty), 0);
     const bad = [...new Set(orders.filter((x) => x.bad).map((x) => x.o.win))], mis = [...new Set(orders.filter((x) => x.mismatch).map((x) => `${x.o.win}（最早可出廠日 ${x.o.ship}）`))];
     if (bad.length) warnings.push(`到貨區間讀不懂，先當成沒有區間（${sum((x) => x.bad)} 盒）：${bad.join('、')}`);
     if (mis.length) warnings.push(`到貨區間跟最早可出廠日對不上，先照到貨區間算：${mis.join('、')}`);
-    const push = (x, qty, issued) => items.push({ kind: 'b2c', sku: x.o.sku, qty, ship: x.ship, due: x.due, hard: x.hard, win: x.hard ? x.o.win : '', factory: x.o.ship, issued });
+    const push = (x, qty, issued) => items.push({ kind: 'b2c', sku: x.o.sku, qty, ship: x.ship, due: x.due, hard: x.hard, win: x.hard ? x.o.win : '', factory: x.o.ship, issued, late: x.hard && isLate(x.ship, today, over) });
     // 做完的先算給寄出日最早的（同一天先算有到貨區間的），所以還沒做的從最晚的開始放
     orders.filter((x) => x.issued).sort((a, b) => (a.ship < b.ship ? 1 : a.ship > b.ship ? -1 : a.hard - b.hard)).forEach((x) => {
       const n = Math.min(left[x.o.sku] || 0, num(x.o.qty)); if (!n) return;
       left[x.o.sku] -= n; push(x, n, true);
     });
-    const rest = Object.assign({ o: { ship: '' } }, softDue('', '', cal, today));
-    const next = dow(today) === 1 ? softDue('', today, cal, today) : rest;    // 對不到訂單的：算這一輪；今天是週一就算下週一
+    const rest = Object.assign({ o: { ship: '' } }, softDue('', '', cal, base));
+    const next = dow(today) === 1 && today === base ? softDue('', today, cal, base) : rest;    // 對不到訂單的：算這一輪；今天是週一就算下週一
     Object.entries(left).forEach(([sku, n]) => { if (n) items.push({ kind: 'b2c', sku, qty: n, ship: next.ship, due: next.due, hard: false, win: '', factory: '', issued: true, loose: true }); });
     orders.filter((x) => !x.issued).forEach((x) => { if (num(x.o.qty)) push(x, num(x.o.qty), false); });
     return items;
   }
-  function b2bItems(pos, cal, today, days, warnings) {
+  function b2bItems(pos, cal, today, base, over, days, warnings) {
     const items = [], noDate = [], locked = [];
     const day = (d) => (days[d] = days[d] || {});
     (pos || []).forEach((p) => {
@@ -82,7 +108,7 @@
       const src = Array.isArray(p.src) ? p.src : Object.values(p.src || {}), arrive = src.map((s) => s && s.earliest).filter(isYmd).sort()[0] || '';
       if (!arrive) noDate.push(p.po);
       const ship = arrive ? cal.prev(arrive) : '';
-      items.push({ kind: 'b2b', sku: p.po, qty: n, ship, arrive, due: arrive ? maxD(cal.prev(ship), today) : '', hard: !!arrive, issued: true });
+      Object.entries(ord).forEach(([sku, q]) => { const m = Math.max(0, q - (rep[sku] || 0)); if (m) items.push({ kind: 'b2b', po: p.po, sku, qty: m, ship, arrive, due: arrive ? maxD(cal.prev(ship), base) : '', hard: !!arrive, issued: true, late: !!arrive && isLate(ship, today, over) }); });
     });
     if (noDate.length) warnings.push(`B2B 沒有到貨日，盒數有算、沒算進燈號：${noDate.join('、')}`);
     if (locked.length) warnings.push(`B2B 已鎖住（刪單待確認），沒有算進去：${locked.join('、')}`);
@@ -93,10 +119,11 @@
     const s = Object.assign({}, DEFAULTS, settings), cal = calendar(s), t = tw(now), today = t.date, warnings = [], days = {};
     const rate = num(s.rate) || DEFAULTS.rate;
     Object.entries((b2c && b2c.days) || {}).forEach(([d, v]) => { days[d] = { b2cAdd: num(v.add), b2cDone: num(v.done) }; });
-    const items = (b2c ? b2cItems(b2c, cal, today, warnings) : []).concat(b2bItems(b2b, cal, today, days, warnings));
+    const frac = Math.min(1, Math.max(0, (DAY_END - t.hour) / (DAY_END - DAY_START))), over = !frac;
+    let base = today; if (over || !cal.hours(today)) for (let i = 0; i < 60; i++) { base = addDays(base, 1); if (cal.hours(base) > 0) break; }
+    const items = (b2c ? b2cItems(b2c, cal, today, base, over, warnings) : []).concat(b2bItems(b2b, cal, today, base, over, days, warnings));
     const stale = !b2c || !b2c.at || now - Date.parse(b2c.at) > STALE_MIN * 60e3;
     if (b2c && b2c.at && !(b2c.orders || []).length) warnings.push('讀不到今天的總表，B2C 剩下的先全部算這一輪');
-    const frac = Math.min(1, Math.max(0, (DAY_END - t.hour) / (DAY_END - DAY_START)));
     const avail = (to) => { let h = cal.hours(today) * frac; for (let d = addDays(today, 1), i = 0; d <= to && i < 400; d = addDays(d, 1), i++) h += cal.hours(d); return h; };
     const workdays = (to) => { let c = 0; for (let d = today, i = 0; d <= to && i < 400; d = addDays(d, 1), i++) if (cal.hours(d) > 0 && (d !== today || frac > 0)) c++; return c; };
     // 每個期限：到那天為止全部要做完的（B2C＋B2B）÷ 到那天為止有的人工時
@@ -106,17 +133,36 @@
       const row = { due, b2c: q((i) => i.kind === 'b2c' && i.issued), unissued: q((i) => !i.issued), b2b: q((i) => i.kind === 'b2b'), hard: q((i) => i.hard) };
       cum += (row.b2c + row.unissued + row.b2b) / rate;
       const a = avail(due), ratio = a / cum;
-      return Object.assign(row, { need: r1(cum), avail: r1(a), ratio, short: r1(Math.max(0, cum - a)), workdays: workdays(due) });
+      return Object.assign(row, { need: r1(cum), avail: r1(a), ratio, short: r1(Math.max(0, cum - a)), boxes: Math.round(cum * rate), shortBoxes: Math.ceil(Math.max(0, cum - a) * rate - 1e-6), spare: Math.floor((a - cum) * rate + 1e-6), workdays: workdays(due) });
     });
     const color = (x) => (x >= 1 ? 'green' : x >= 0.8 ? 'yellow' : 'red');
-    const lamp = (rows, left, unissued) => {
+    const lateOf = (f) => items.filter((i) => i.late && f(i)).reduce((a, i) => a + i.qty, 0);
+    // 遲到的一定紅燈，做完才解除；其他看人工時夠不夠
+    const lamp = (rows, left, unissued, late) => {
       const worst = rows.slice().sort((a, b) => a.ratio - b.ratio)[0] || null;
-      return { left, unissued, hours: r1(left / rate), pct: worst ? Math.floor(worst.ratio * 100 + 1e-9) : null, worst, light: stale ? 'gray' : worst ? color(worst.ratio + 1e-12) : 'green' };
+      const own = worst ? color(worst.ratio + 1e-12) : 'green', light = stale ? 'gray' : late ? 'red' : own;
+      const word = stale ? '資料沒更新' : late ? `遲到 ${late} 盒` : !worst ? '沒有要做的' : own === 'green' ? '來得及' : `${own === 'yellow' ? '有點趕' : '做不完'}，差 ${worst.shortBoxes} 盒`;
+      return { left, unissued, late, hours: r1(left / rate), pct: worst ? Math.floor(worst.ratio * 100 + 1e-9) : null, worst, own, light, word };
     };
     const sum = (f) => items.filter(f).reduce((a, i) => a + i.qty, 0);
-    const B = lamp(deadlines.filter((d) => d.b2c || d.unissued), sum((i) => i.kind === 'b2c' && i.issued), sum((i) => !i.issued));
-    const C = lamp(deadlines.filter((d) => d.b2b), sum((i) => i.kind === 'b2b'), 0);
-    const all = lamp(deadlines, B.left + C.left, B.unissued);
+    const B = lamp(deadlines.filter((d) => d.b2c || d.unissued), sum((i) => i.kind === 'b2c' && i.issued), sum((i) => !i.issued), lateOf((i) => i.kind === 'b2c'));
+    const C = lamp(deadlines.filter((d) => d.b2b), sum((i) => i.kind === 'b2b'), 0, lateOf((i) => i.kind === 'b2b'));
+    const all = lamp(deadlines, B.left + C.left, B.unissued, B.late + C.late);
+    // 現在進來的新單會排進哪一輪、那天前總共要做幾盒；還能再接幾盒＝那天和之後每個期限裡最少的餘裕
+    const nd = softDue('', base, cal, base).due, upto = deadlines.filter((d) => d.due <= nd).reduce((a, d) => a + d.b2c + d.unissued + d.b2b, 0);
+    all.next = { due: nd, boxes: upto, need: r1(upto / rate), avail: r1(avail(nd)) };
+    all.room = Math.min(Math.floor((avail(nd) - upto / rate) * rate + 1e-6), ...deadlines.filter((d) => d.due > nd).map((d) => d.spare));
+    // 先做清單：遲到的 → 期限早的 → 一定要準時的 → 盒數多的
+    const full = ((b2c && b2c.names) || []).slice(); (b2b || []).forEach((p) => (p.lines || []).forEach((l) => full.push({ sku: l.sku, name: l.name })));
+    const nm = shortNames(full.filter((x) => x.name)), fullOf = {}; full.forEach((x) => { if (x.name && !fullOf[x.sku]) fullOf[x.sku] = x.name; });
+    const poOf = {}; ((b2c && b2c.pos) || []).forEach((p) => (p.items || []).forEach((i) => { if (num(i.qty) > num(i.rec)) (poOf[i.sku] = poOf[i.sku] || []).push('PO-' + p.po); }));
+    const g = {};
+    items.filter((i) => i.due).forEach((i) => {
+      const k = [i.kind, i.po || '', i.sku, i.due, i.late, i.issued].join('|');
+      const x = g[k] = g[k] || { kind: i.kind, po: i.po || (i.issued ? [...new Set(poOf[i.sku] || [])].join('、') : ''), sku: i.sku, name: nm[i.sku] || i.sku, full: fullOf[i.sku] || '', qty: 0, due: i.due, ship: i.ship, late: !!i.late, hard: false, issued: i.issued };
+      x.qty += i.qty; x.hard = x.hard || i.hard; if (i.ship < x.ship) x.ship = i.ship;
+    });
+    const todo = Object.values(g).map((x) => Object.assign(x, { hours: r1(x.qty / rate) })).sort((a, b) => b.late - a.late || (a.due < b.due ? -1 : a.due > b.due ? 1 : 0) || b.issued - a.issued || b.hard - a.hard || b.qty - a.qty);
     // 每個到貨區間：還沒過寄出日的都列（做完的顯示剩 0）；過了寄出日的，有剩才列
     const wins = {};
     ((b2c && b2c.orders) || []).forEach((o) => {
@@ -129,11 +175,11 @@
     const last3 = []; for (let d = cal.prev(today); last3.length < 3; d = cal.prev(d)) last3.push(d);
     const avg3 = (k) => r1(last3.reduce((a, d) => a + num((days[d] || {})[k]), 0) / 3);
     const mons = []; for (let d = dow(today) === 1 ? today : addDays(mondayOnOrAfter(today), -7); mons.length < 4; d = addDays(d, -7)) mons.push(d);
-    return { today, now, stale, at: (b2c && b2c.at) || '', items, deadlines, b2c: B, b2b: C, all, days, warnings,
+    return { today, now, stale, at: (b2c && b2c.at) || '', items, todo, rate, deadlines, b2c: B, b2b: C, all, days, warnings,
       windows: Object.values(wins).sort((a, b) => (a.ship < b.ship ? -1 : 1)),
       shipToday: sum((i) => i.kind === 'b2c' && i.issued && i.factory === today),
       speed: { days: last3, b2cAdd: avg3('b2cAdd'), b2cDone: avg3('b2cDone'), b2bAdd: avg3('b2bAdd'), b2bDone: avg3('b2bDone') },
       mondayAvg: Math.round(mons.reduce((a, d) => a + num((days[d] || {}).b2cAdd), 0) / 4) };
   }
-  return { compute, calendar, windowStart, dueOf, tw, addDays, DEFAULTS, HOLIDAYS };
+  return { compute, shortNames, calendar, windowStart, dueOf, tw, addDays, DEFAULTS, HOLIDAYS };
 });
