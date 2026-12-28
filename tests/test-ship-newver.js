@@ -1,0 +1,50 @@
+// 2026-12-28：線上有新版 → 出貨頁最上面出現大大的重新整理提醒（只提醒、不自動重整）。用法：NM=order-batcher/tests/node_modules 路徑 node test-ship-newver.js
+'use strict';
+const fs = require('fs'), path = require('path');
+const OB = path.join(__dirname, '..', '..', 'order-batcher', 'tests');
+const NM = process.env.NM || path.join(OB, 'node_modules');
+const { chromium } = require(path.join(NM, 'playwright'));
+const html = fs.readFileSync(path.join(__dirname, '..', 'xintea-ship.html'), 'utf8');
+let bad = 0; const check = (n, ok, i) => { if (!ok) bad++; console.log(`${ok ? '✅' : '❌'} ${n}${ok || i === undefined ? '' : '（' + i + '）'}`); };
+const FAKE = `(() => { const jobs = window.JOBS = [], subs = []; window.DELAY = 300; window.FAIL = false;
+  const snap = () => ({ docs: jobs.map((d) => ({ id: d.id, data: () => d })), forEach(f) { this.docs.forEach(f); }, docChanges: () => [], size: jobs.length, empty: !jobs.length });
+  window.PUSH = () => subs.forEach((f) => f(snap()));
+  const q = { where: () => q, orderBy: () => q, limit: () => q, onSnapshot: (f) => { subs.push(f); setTimeout(() => f(snap())); return () => {}; },
+    doc: (id) => ({ onSnapshot: (f) => { setTimeout(() => f({ exists: true, id, data: () => id === '_worker' ? { at: new Date().toISOString(), version: 't' } : { gates: {}, admins: [] } })); return () => {}; }, set: async () => {} }),
+    add: async (d) => { await new Promise((r) => setTimeout(r, window.DELAY)); if (window.FAIL) throw new Error('斷線'); jobs.push(Object.assign({ id: 'j' + jobs.length }, d)); window.PUSH(); } };
+  const auth = () => ({ onAuthStateChanged: (f) => setTimeout(() => f({ email: 't@t.t', displayName: '測試同仁' })) }); auth.GoogleAuthProvider = function () {};
+  window.firebase = { initializeApp() {}, auth, firestore: () => ({ collection: () => q }) }; })();`;
+(async () => {
+  const root = path.join(process.env.LOCALAPPDATA || '', 'ms-playwright');
+  const d = fs.existsSync(root) ? fs.readdirSync(root).filter((x) => /^chromium-\d+$/.test(x)).sort().pop() : null;
+  const b = await chromium.launch(fs.existsSync(chromium.executablePath()) ? {} : { executablePath: path.join(root, d, 'chrome-win64/chrome.exe') });
+  const p = await b.newPage({ viewport: { width: 1000, height: 700 } }); const errs = [], dlg = []; let mode = 'same', loads = 0;
+  p.on('pageerror', (e) => errs.push(e.message)); p.on('dialog', (x) => { dlg.push(x.message()); x.accept(); });
+  const cur = html.match(/const VERSION = '(xintea-ship-[\d-]+)'/)[1], ymd = cur.slice(0, 22);
+  const as = (v) => html.replace(`const VERSION = '${cur}'`, `const VERSION = '${v}'`);
+  await p.route('**/*', (r) => { const u = new URL(r.request().url());
+    if (u.host !== 't.local' || !/\.html$/.test(u.pathname)) return r.fulfill({ contentType: 'application/javascript', body: /firebase-app/.test(u.href) ? FAKE : '' });
+    if (r.request().isNavigationRequest()) loads++;
+    if (mode === 'down' && !r.request().isNavigationRequest()) return r.abort();
+    return r.fulfill({ contentType: 'text/html; charset=utf-8', body: mode === 'new' ? as(ymd + '-99') : mode === 'old' ? as('xintea-ship-2026-11-01-9') : mode === 'junk' ? '<html>404</html>' : html }); });
+  const vis = () => p.locator('#newVer').isVisible(), again = async () => { await p.evaluate(() => checkNewVersion()); return vis(); };
+  await p.goto('http://t.local/xintea-ship.html'); await p.waitForFunction(() => !document.getElementById('start1').disabled, null, { timeout: 5000 });
+  check('同一版：不提醒', !(await again()));
+  mode = 'old'; check('線上比較舊：不提醒', !(await again()));
+  mode = 'junk'; check('讀到的不是出貨頁：不提醒', !(await again()));
+  mode = 'down'; check('沒網路：不提醒、不出錯', !(await again()) && !errs.length, errs.join());
+  check('同一天第 10 版比第 9 版新', await p.evaluate(() => verNewer('xintea-ship-2026-12-28-10', 'xintea-ship-2026-12-28-9') && !verNewer('xintea-ship-2026-12-28-9', 'xintea-ship-2026-12-28-10')));
+  mode = 'new'; await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await p.waitForTimeout(400);
+  check('有新版、切回分頁就提醒，寫出兩個版本', await vis() && /28-99/.test(await p.innerText('#newVer')), await p.innerText('#newVer'));
+  check('只提醒：沒有自動重整、按鈕照舊能按', loads === 1 && !(await p.locator('#start1').isDisabled()));
+  await p.evaluate(() => { document.body.style.minHeight = '3000px'; scrollTo(0, 900); }); await p.waitForTimeout(100);
+  const bx = await p.locator('#newVer').boundingBox(); check('捲下去還在最上面、夠大', Math.abs(bx.y) < 1 && bx.height >= 70, JSON.stringify(bx));
+  check('沒有被標題列蓋住', await p.evaluate(() => { const r = document.getElementById('newVerBtn').getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2).id === 'newVerBtn'; }));
+  await p.evaluate(() => scrollTo(0, 0)); if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT + 'pc.png' });
+  await p.setViewportSize({ width: 375, height: 700 }); check('手機寬度不會超出畫面', await p.evaluate(() => { const r = document.getElementById('newVerBtn').getBoundingClientRect(); return r.right <= innerWidth && r.left >= 0; })); if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT + 'm.png' });
+  await p.evaluate(() => { sending = true; }); await p.click('#newVerBtn'); await p.waitForTimeout(200);
+  check('送出中按重新整理：先擋住', loads === 1 && dlg.some((x) => /正在送出/.test(x)));
+  await p.evaluate(() => { sending = false; }); await Promise.all([p.waitForEvent('load'), p.click('#newVerBtn')]);
+  check('按重新整理：換成新版、提醒消失', loads === 2 && /-99$/.test(await p.evaluate(() => VERSION)) && !(await again()), loads);
+  check('沒有程式錯誤', !errs.length, errs.join('；')); await b.close(); console.log(bad ? `❌ ${bad} 項失敗` : '✅ 全部通過'); process.exit(bad ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });
