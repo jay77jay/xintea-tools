@@ -1152,3 +1152,11 @@ Jay：希望一鍵把「心茶 B2C 已經完全入庫」的採購單標示完成
 - 限制：圖片檔（沒有文字層）的黑貓認不出來，會進紅框；Drive 只抓「當天日期開頭」的檔，LINE 傳來的要自己放進 `心茶MMDD`。
 
 實作狀態：`py -3 tests/test-tcat-by-content.py` 13/13（舊版 9 項紅燈）、`tests/test-ship-notread.js` 9/9。12/28 整個資料夾的副本：黑貓改回原檔名後認得出，其他檔的上傳清單不變，5 單都比對得到。回歸 split-rerun 12、ship-p1 48、ship-ux 48、ship-web 29、ship-parent 9、print-pick 9、ship-live 全過。`xintea_stage2.py` 備份 `.bak_2026-12-28`。還沒驗證：正式工作實際跑一次的畫面。
+
+## 36. 線上有新版 → 出貨頁大大的重新整理提醒（Jay 2026-12-28，網頁 xintea-ship-2026-12-28-2）
+
+- 打開時、切回分頁時、每 5 分鐘讀一次線上版本（`checkNewVersion`），比這個分頁新就在最上面出現紅色大橫條，捲動也一直在。
+- 只提醒：不自動重整、不擋按鈕；讀不到線上版本就當沒事。工作送出中按「重新整理」會先擋住。
+- 改版時一定要更新 `VERSION`，不然提醒不會出現。
+
+實作狀態：`tests/test-ship-newver.js` 13/13；回歸 ship-live、ship-notread、ship-ux 48、ship-web 29、ship-p1 48、print-pick 9。

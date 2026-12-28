@@ -59,12 +59,19 @@
   .tag-dry.hide { display:none; }
   button.dry { background:#c98f00; }
   footer.ver { text-align:center; font-size:11px; color:var(--sub); padding:16px 12px 24px; }
+  /* 2026-12-28：線上有新版 → 大大的重新整理提醒（捲動也一直在最上面） */
+  #newVer { position:sticky; top:0; z-index:60; background:#b3261e; color:#fff; padding:18px 16px; display:flex; gap:14px 20px; align-items:center; justify-content:center; flex-wrap:wrap; box-shadow:0 4px 14px rgba(0,0,0,.3); }
+  #newVer.hide { display:none; }
+  #newVer b { display:block; font-size:24px; line-height:1.35; }
+  #newVer span { font-size:15px; line-height:1.5; }
+  #newVer button { background:#fff; color:#b3261e; font-size:20px; font-weight:700; padding:14px 28px; }
   /* 2026-12-16 UX P2：嵌在心茶工作台裡時，大標題、登入鈕、名字交給外框 */
   html.embedded header h1, html.embedded #loginBtn, html.embedded #who { display:none; }
   html.embedded header { padding:8px 12px; }
 </style>
 </head>
 <body>
+<div id="newVer" class="hide" role="alert"><div><b>🔄 有新版，請重新整理</b><span id="newVerTxt"></span></div><button id="newVerBtn">重新整理</button></div>
 <header>
   <h1>🚚 心茶 B2C 出貨</h1>
   <nav class="tabs"><button data-v="ship" class="on">今日出貨</button><button data-v="settings">設定</button></nav>
@@ -157,7 +164,7 @@ const firebaseConfig = {
   messagingSenderId: "175590672953",
   appId: "1:175590672953:web:6304ddce7b45b191529be8"
 };
-const VERSION = 'xintea-ship-2026-12-28-1';
+const VERSION = 'xintea-ship-2026-12-28-2';
 firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth(), db = firebase.firestore();
 const COL = 'xintea_b2b_jobs';
@@ -392,6 +399,36 @@ function labelNow() {
   const busy = runningBlock(runs, label, dry);
   return busy ? { block: busy, running: true } : labelWarn(runs, label, dry);
 }
+/* ---- 線上有新版 → 提醒重新整理（2026-12-28，做法同阿空、B2B 回報頁）----
+   分頁常常開著好幾天，會一直用到舊版。只提醒、不自動重整，也不擋按鈕；讀不到線上版本就當沒事。 */
+/** a 比 b 新？逐段比數字（同一天第 10 版比第 9 版新）；讀不到就當不是 */
+function verNewer(a, b) {
+  const x = (String(a).match(/\d+/g) || []).map(Number), y = (String(b).match(/\d+/g) || []).map(Number);
+  if (!x.length || !y.length) return false;
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+}
+async function checkNewVersion() {
+  if (!/^https?:$/.test(location.protocol)) return;
+  try {
+    const res = await fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' });
+    const m = res.ok && (await res.text()).match(/const VERSION = '(xintea-ship-[\d-]+)'/);
+    if (!m || !verNewer(m[1], VERSION)) return;
+    const short = (v) => v.replace('xintea-ship-', '');
+    $('newVerTxt').textContent = `目前是 ${short(VERSION)}，新版是 ${short(m[1])}。已經送出的工作不受影響，會繼續跑；填到一半的內容要重新填。`;
+    $('newVer').classList.remove('hide');
+  } catch (e) { /* 沒網路就下次再檢查 */ }
+}
+$('newVerBtn').onclick = async () => {
+  if (sending) { alert('工作正在送出，請等一下再按重新整理'); return; }
+  $('newVerBtn').disabled = true;
+  try { await Promise.race([fetch(location.href.split('#')[0], { cache: 'reload' }), new Promise((ok) => setTimeout(ok, 5000))]); } catch (e) {}   // 先換掉瀏覽器存的舊檔，才不會重整完還是舊版
+  location.reload();
+};
+setInterval(checkNewVersion, 5 * 60e3);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkNewVersion(); });
+checkNewVersion();
+
 let sending = false;   // 送出中：按鈕先鎖住，免得連按兩次
 async function sendMain(n, send) {
   if (sending) return false;
