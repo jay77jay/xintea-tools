@@ -1160,3 +1160,14 @@ Jay：希望一鍵把「心茶 B2C 已經完全入庫」的採購單標示完成
 - 改版時一定要更新 `VERSION`，不然提醒不會出現。
 
 實作狀態：`tests/test-ship-newver.js` 13/13；回歸 ship-live、ship-notread、ship-ux 48、ship-web 29、ship-p1 48、print-pick 9。
+
+## 37. 出貨比對頁改版後，第 2 段自動更新再接著跑（Jay 2026-12-28，b2c-ship-2026-12-28-1）
+
+起因：shipment.html 改版後，工作程式的分頁還是舊版，`agent-driver.js` 發現後重新整理並停下，要人再按一次第 2 段，看起來像卡住。
+
+- `shipPage(log, { fresh: true })`：第 2 段、先 OCR 開始比對前先比版本，舊版就重新整理一次、等登入好再接著跑，並寫進執行紀錄。
+- 「確認出貨」不帶 `fresh`：那一步要用頁面上已經勾好的單，重新整理就不見了。
+- 更新後還是舊版或讀不到版本：照舊往下，`agent-driver.js` 原本的檢查還在（會停下來），不會一直重新整理。
+- 要重開工作程式才生效。
+
+實作狀態：`node tests/test-ship-fresh.js` 9/9（真的瀏覽器＋真的 agent-driver 版本檢查）。回歸 ship-newitem 31、nostock-move 15、split-rerun 12、print-retry 9、ship-parent 9、sg-wait 7、b2c-lock、shipdate 19；ocr-progress、ocr-early 各 1 項失敗（`rememberVendor is not defined`，測試過時，改前一樣）。還沒驗證：正式工作遇到改版時實際跑一次。
