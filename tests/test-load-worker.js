@@ -26,7 +26,7 @@ eq('挑最新的總表，跳過 Excel 暫存檔和別的資料夾', make.latestM
 (async () => {
   let POS, urls = [], login = true, url = 'https://sitegiant.store/orders', reloads = 0, gotos = 0, masterReads = 0, saved = {}, masterFail = false;
   const reset = () => { urls = []; };
-  POS = [{ id: 1, po_id: 845, status: 1, vendor_reference: day(0) + '_中午心茶B2C增製作禮盒', products: [L('AA1', 10, 4)], history: [H(day(0), 'AA1', 4)] },
+  POS = [{ id: 1, po_id: 845, status: 1, vendor_reference: day(0) + '_中午心茶B2C增製作禮盒', products: [Object.assign(L('AA1', 10, 4), { name: 'SG 舊名' }), Object.assign(L('aa2 ', 0, 0), { name: 'SG 品名' })], history: [H(day(0), 'AA1', 4)] },
     { id: 2, po_id: 838, status: 0, vendor_reference: day(3) + '心茶B2C增製作禮盒', products: [L('AA1', 3, 3)], history: [H(day(2), 'AA1', 3)] },
     { id: 3, po_id: 844, status: 1, vendor_reference: day(0) + '心茶B2B禮盒', products: [L('AA9', 99, 0)], history: [] },
     { id: 5, po_id: 841, status: 1, vendor_reference: '心茶b2c 1224 百悅到貨', date_purchased: day(1) + ' 00:00:00', products: [L('AA7', 247, 0)], history: [] },
@@ -38,9 +38,10 @@ eq('挑最新的總表，跳過 Excel 暫存檔和別的資料夾', make.latestM
     : { doc: () => ({ set: (d, o) => { noUndefined(d, 'Set()'); saved = o && o.merge ? Object.assign({}, saved, d) : d; return Promise.resolve(); } }) } };
   let has = page, busy = false, acct = null;
   const M = make({ db, COL_JOB: 'x', storeId: 1, root, wait: 0, pageFor: async () => page, findPage: (x) => (/account/.test(x) ? acct : has), isBusy: () => busy, runIdle: async (f) => f(),
-    readMaster: async () => { masterReads++; if (masterFail) throw new Error('鎖住'); return [{ sku: 'AA1', qty: 6 }]; } });
+    readMaster: async () => { masterReads++; if (masterFail) throw new Error('鎖住'); return { orders: [{ sku: 'AA1', qty: 6 }], names: { AA1: '總表品名' } }; } });
   await M.scan(true);
   eq('寫出剩餘、每日、訂單、截止日', [saved.pos, saved.days[day(0)], saved.orders.length, saved.shipTo === day(-6), saved.error], [[{ po: 845, date: day(0), items: [{ sku: 'AA1', qty: 10, rec: 4 }] }], { add: 10, done: 4 }, 1, true, '']);
+  eq('品名：總表優先，總表沒有的用 SG 的；結案的不列', saved.names, [{ sku: 'AA1', name: '總表品名' }, { sku: 'AA2', name: 'SG 品名' }]);
   eq('不讀 B2B、外廠到貨單、太舊的結案單', urls.filter((u) => /edit/.test(u)), ['purchase_order/1/edit', 'purchase_order/2/edit']);
   reset(); await M.scan(true);
   eq('第二次：結案單、同一份總表不重讀', [urls.filter((u) => /edit/.test(u)), masterReads], [['purchase_order/1/edit'], 1]);
