@@ -39,7 +39,7 @@ check('禮盒：嵌入時登入列改說「請按上方『Google 登入』」', 
 check('外框載入 Firebase 登入', /firebase-app-compat\.js/.test(hub) && /firebase-auth-compat\.js/.test(hub));
 check('外框用同一個 Firebase 專案', /projectId: "ezfun-warehouse-billing"/.test(hub));
 check('外框有登入／登出按鈕與名字', /id="hubLogin"/.test(hub) && /id="hubWho"/.test(hub) && /signInWithPopup/.test(scripts(hub)) && /signOut\(\)/.test(scripts(hub)));
-check('外框不寫任何 Firestore（只登入）', !/firestore/i.test(hub));
+check('外框只寫產能燈號設定 _loadSettings，其他都只讀（2026-12-28）', (hub.match(/\.set\(|\.update\(|\.add\((?!')|\.delete\(/g) || []).filter((x) => x !== '.add(').length === 1 && /doc\('_loadSettings'\)\.set\(/.test(hub));
 
 // ---- 手機底部分頁 ----
 check('外框有 640px 以下的手機版規則', /@media \(max-width:\s*639px\)/.test(hub));

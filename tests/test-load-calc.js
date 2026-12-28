@@ -1,0 +1,81 @@
+// 產能燈號的計算規則（2026-12-28）：load-calc.js 純函式。用法：node tests/test-load-calc.js
+'use strict';
+const L = require('../load-calc.js');
+let n = 0, bad = 0;
+const eq = (name, got, want) => { n++; const a = JSON.stringify(got), b = JSON.stringify(want), ok = a === b; if (!ok) bad++; console.log(`${ok ? '✅' : '❌'} ${name}${ok ? '' : `\n   得到 ${a}\n   應為 ${b}`}`); };
+const at = (s) => Date.parse(s + '+08:00');
+const S = { hours: 8, rate: 12, days: {} };
+const cal = L.calendar(S);
+
+// 工作天
+eq('1/4 前一個工作天跳過元旦和週末＝12/31', cal.prev('2027-01-04'), '2026-12-31');
+eq('週末不算工作天', cal.hours('2027-01-02'), 0);
+eq('手動把週六改成 24 人工時', L.calendar({ hours: 8, days: { '2027-01-02': 24 } }).hours('2027-01-02'), 24);
+eq('手動把元旦改成上班', L.calendar({ hours: 8, days: { '2027-01-01': 8 } }).prev('2027-01-04'), '2027-01-01');
+eq('台灣日期：UTC 16:30 已經是隔天', L.tw(Date.parse('2026-12-28T16:30:00Z')).date, '2026-12-29');
+
+// 到貨區間
+eq('讀區間第一天', L.windowStart('到貨區間 1/5(二) - 1/11(一)', '2027-01-04'), '2027-01-05');
+eq('限量販售字樣、12 月', L.windowStart('＊限量販售＊到貨區間 12/29(二) - 1/4(一)', '2026-12-28'), '2026-12-29');
+eq('跨年：出廠日 12/31、區間 1/2', L.windowStart('到貨區間 1/2(六) - 1/8(五)', '2026-12-31'), '2027-01-02');
+eq('讀不懂', L.windowStart('到貨區間 過年前', '2027-01-04'), '');
+
+// 期限
+const due = (o, now) => { const d = L.dueOf(o, cal, now); return [d.ship, d.due, d.hard]; };
+eq('區間 1/5：1/4 寄、12/31 做完', due({ win: '到貨區間 1/5(二) - 1/11(一)', ship: '2027-01-04', added: '2026-12-28' }, '2026-12-28'), ['2027-01-04', '2026-12-31', true]);
+eq('區間 2/1（週一）：1/29 寄、1/28 做完', due({ win: '到貨區間 2/1(ㄧ) - 2/3(三)', ship: '2027-01-29', added: '2026-12-28' }, '2026-12-28'), ['2027-01-29', '2027-01-28', true]);
+eq('寄出當天才新增的區間單＝當天做完', due({ win: '到貨區間 12/29(二) - 1/4(一)', ship: '2026-12-28', added: '2026-12-28' }, '2026-12-28'), ['2026-12-28', '2026-12-28', true]);
+eq('區間過期沒做完＝今天要做', due({ win: '到貨區間 12/29(二) - 1/4(一)', ship: '2026-12-28', added: '2026-12-22' }, '2026-12-30'), ['2026-12-28', '2026-12-30', true]);
+eq('沒區間、週一新增、出廠日當天＝下週一那一輪', due({ win: '', ship: '2026-12-28', added: '2026-12-28' }, '2026-12-28'), ['2027-01-04', '2026-12-31', false]);
+eq('沒區間、上週就有的單，週一當天＝今天', due({ win: '', ship: '2026-12-28', added: '2026-12-24' }, '2026-12-28'), ['2026-12-28', '2026-12-28', false]);
+eq('沒區間、過了週一沒做完＝滾到下一輪', due({ win: '', ship: '2026-12-23', added: '2026-12-22' }, '2026-12-29'), ['2027-01-04', '2026-12-31', false]);
+eq('沒區間、出廠日 1/18＝算 1/18 那一輪', due({ win: '', ship: '2027-01-18', added: '2026-12-28' }, '2026-12-28'), ['2027-01-18', '2027-01-15', false]);
+
+// 剩餘盒數分到訂單：先做完寄出日最早的，所以剩下的落在最晚的
+const b2c = { at: new Date(at('2026-12-29T09:00:00')).toISOString(), shipTo: '2027-01-03', snapAt: new Date(at('2026-12-28T12:30:00')).toISOString(),
+  pos: [{ po: 845, date: '2026-12-28', items: [{ sku: 'A1', qty: 100, rec: 40 }, { sku: 'A2', qty: 10, rec: 0 }] }],
+  days: { '2026-12-24': { add: 102, done: 117 }, '2026-12-28': { add: 286, done: 37 } },
+  orders: [{ sku: 'A1', qty: 50, permit: '2026-12-29', ship: '2027-01-04', win: '到貨區間 1/5(二) - 1/11(一)', added: '2026-12-28 09:00:00' },
+    { sku: 'A1', qty: 50, permit: '2026-12-28', ship: '2026-12-28', win: '到貨區間 12/29(二) - 1/4(一)', added: '2026-12-24 09:00:00' },
+    { sku: 'A1', qty: 24, permit: '2027-01-12', ship: '2027-01-18', win: '', added: '2026-12-28 09:00:00' },
+    { sku: 'A1', qty: 6, permit: '2026-12-29', ship: '2027-01-04', win: '', added: '2026-12-28 15:00:00' }] };
+let r = L.compute({ now: at('2026-12-29T09:00:00'), b2c, b2b: [], settings: S });
+const pick = (x) => x.items.map((i) => [i.sku, i.qty, i.due, i.issued]);
+eq('剩 60：50 落在 1/4、10 落在 12/28 那批；A2 沒對到訂單算這一輪；未開單另列', pick(r).sort(), [['A1', 10, '2026-12-29', true], ['A1', 24, '2027-01-15', false], ['A1', 50, '2026-12-31', true], ['A1', 6, '2026-12-31', false], ['A2', 10, '2026-12-31', true]].sort());
+eq('剩餘盒數只算已開單', [r.b2c.left, r.b2c.unissued], [70, 30]);
+
+// 達成率與燈號
+const one = (qty, extra) => Object.assign({ at: b2c.at, shipTo: '2026-12-31', snapAt: b2c.at, days: {}, orders: [], pos: [{ po: 1, date: '2026-12-28', items: [{ sku: 'X', qty, rec: 0 }] }] }, extra);
+const light = (qty, hours, b2b) => { const x = L.compute({ now: at('2026-12-29T08:30:00'), b2c: one(qty), b2b: b2b || [], settings: { hours, rate: 12, days: {} } }); return x.b2c; };
+eq('312 盒、一天 8＝92% 黃燈、缺 2', [light(312, 8).pct, light(312, 8).light, light(312, 8).worst.short], [92, 'yellow', 2]);
+eq('312 盒、一天 6＝69% 紅燈', [light(312, 6).pct, light(312, 6).light], [69, 'red']);
+eq('剛好 100% 綠燈', [light(288, 8).pct, light(288, 8).light], [100, 'green']);
+eq('99.7% 不能四捨五入成綠燈', [light(289, 8).pct, light(289, 8).light], [99, 'yellow']);
+eq('剛好 80% 黃燈', light(360, 8).light, 'yellow');
+const po = (arr, qty, rep, x) => Object.assign({ po: 'PO-9', status: 'open', date: '2026-12-28', lines: [{ sku: 'B', qty }], src: [{ earliest: arr }], reports: rep ? [{ date: '2026-12-29', lines: [{ sku: 'B', qty: rep }] }] : [] }, x);
+r = L.compute({ now: at('2026-12-29T08:30:00'), b2c: one(276), b2b: [po('2027-01-05', 24)], settings: S });
+eq('B2B 1/5 到貨 → 1/4 出貨 → 12/31 做完，跟 B2C 疊在一起不夠', [r.items.find((i) => i.kind === 'b2b').due, r.b2c.pct, r.b2c.light, r.b2b.light, r.all.light], ['2026-12-31', 96, 'yellow', 'yellow', 'yellow']);
+r = L.compute({ now: at('2026-12-29T08:30:00'), b2c: one(276), b2b: [po('2027-01-15', 24)], settings: S });
+eq('B2B 期限晚 → 兩邊都綠', [r.b2c.light, r.b2b.light], ['green', 'green']);
+r = L.compute({ now: at('2026-12-29T08:30:00'), b2c: one(12), b2b: [po('2027-01-15', 24, 20), po('2027-01-15', 5, 0, { status: 'void' }), po('2027-01-15', 5, 0, { sgGone: { at: 'x' } }), po('', 7, 0, { po: 'PO-8' })], settings: S });
+eq('B2B 扣回報、不算作廢和鎖住；沒到貨日的列提醒', [r.b2b.left, r.warnings.some((w) => /PO-8/.test(w)), r.days['2026-12-29'].b2bDone], [11, true, 20]);
+r = L.compute({ now: at('2026-12-29T13:30:00'), b2c: one(288), b2b: [], settings: S });
+eq('下午一點半：今天只剩一半工時', r.b2c.worst.avail, 20);
+r = L.compute({ now: at('2026-12-29T09:31:00'), b2c, b2b: [], settings: S });
+eq('超過 30 分鐘沒更新 → 灰燈', [r.stale, r.b2c.light, r.all.light], [true, 'gray', 'gray']);
+r = L.compute({ now: at('2026-12-29T09:00:00'), b2c: null, b2b: [], settings: S });
+eq('還沒有 B2C 資料 → 灰燈不報錯', [r.stale, r.all.light], [true, 'gray']);
+r = L.compute({ now: at('2026-12-29T09:00:00'), b2c: one(0), b2b: [], settings: S });
+eq('沒有要做的 → 綠燈、沒有百分比', [r.b2c.light, r.b2c.pct], ['green', null]);
+
+// 提醒
+r = L.compute({ now: at('2026-12-28T14:00:00'), b2c: Object.assign({}, b2c, { at: new Date(at('2026-12-28T14:00:00')).toISOString(), shipTo: '2027-01-03', orders: [
+  { sku: 'A1', qty: 60, permit: '2026-12-28', ship: '2026-12-28', win: '', added: '2026-12-28 09:00:00' }, { sku: 'A2', qty: 10, permit: '2026-12-28', ship: '2026-12-28', win: '到貨區間 年前', added: '2026-12-28 09:00:00' }] }), b2b: [], settings: S });
+eq('出廠日是今天、還沒做完：70 盒；區間讀不懂有提醒', [r.shipToday, r.warnings.some((w) => /讀不懂/.test(w))], [70, true]);
+r = L.compute({ now: at('2026-12-29T09:00:00'), b2c: Object.assign({}, b2c, { orders: [{ sku: 'A1', qty: 60, permit: '2026-12-29', ship: '2027-01-07', win: '到貨區間 1/5(二) - 1/11(一)', added: '2026-12-28 09:00:00' }] }), b2b: [], settings: S });
+eq('區間跟最早可出廠日對不上 → 提醒，照區間算', [r.warnings.some((w) => /對不上/.test(w)), r.items[0].due], [true, '2026-12-31']);
+eq('近 3 個工作天平均（不含今天、不含假日 12/25）', L.compute({ now: at('2026-12-29T09:00:00'), b2c, b2b: [], settings: S }).speed.b2cDone, 51.3);
+eq('最近 4 個週一平均新增', L.compute({ now: at('2026-12-29T09:00:00'), b2c: Object.assign({}, b2c, { days: { '2026-12-07': { add: 44 }, '2026-12-14': { add: 150 }, '2026-12-21': { add: 128 }, '2026-12-28': { add: 286 } } }), b2b: [], settings: S }).mondayAvg, 152);
+r = L.compute({ now: at('2026-12-28T14:00:00'), b2c: { at: new Date(at('2026-12-28T14:00:00')).toISOString(), shipTo: '2026-12-31', pos: [], days: {}, orders: b2c.orders.slice(0, 2) }, b2b: [], settings: S });
+eq('到貨區間做完了照樣列出、剩 0', r.windows.map((w) => [w.ship, w.left, w.total]), [['2026-12-28', 0, 50], ['2027-01-04', 0, 50]]);
+console.log(bad ? `\n❌ ${bad}/${n} 項沒過` : `\n✅ 全部 ${n} 項通過`); process.exit(bad ? 1 : 0);
