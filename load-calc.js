@@ -1,0 +1,139 @@
+// 心茶產能燈號的計算（2026-12-28）。index.html 載入；tests/test-load-calc.js 測試。純函式，不讀寫任何資料。
+// 規則寫在 b2b-worker-jobs.md 第 38 節。
+(function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(); else root.LoadCalc = make(); })(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  const DEFAULTS = { hours: 8, rate: 12, days: {} };                    // 一天可用人工時、每人工時盒數、單獨改的日子
+  const HOLIDAYS = { '2026-12-25': 0, '2027-01-01': 0 };                // 內建休假；其他假日在設定裡加
+  const DAY_START = 9, DAY_END = 18;                                    // 今天剩多少工時：照 9:00～18:00 的比例
+  const STALE_MIN = 30;
+  const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+  const r1 = (v) => Math.round(v * 10) / 10;
+  const tw = (ms) => { const d = new Date(ms + 8 * 3600e3); return { date: d.toISOString().slice(0, 10), hour: d.getUTCHours() + d.getUTCMinutes() / 60 }; };   // 已先加 8 小時，取到的是台灣日期
+  const addDays = (ymd, n) => new Date(Date.parse(ymd + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  const dow = (ymd) => new Date(ymd + 'T00:00:00Z').getUTCDay();
+  const isYmd = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || '') && !isNaN(Date.parse(s));
+  const maxD = (a, b) => (a > b ? a : b);
+
+  function calendar(settings) {
+    const s = Object.assign({}, DEFAULTS, settings), days = Object.assign({}, HOLIDAYS, s.days);
+    const hours = (d) => (d in days ? num(days[d]) : dow(d) % 6 === 0 ? 0 : num(s.hours));
+    const prev = (d) => { let x = d; for (let i = 0; i < 60; i++) { x = addDays(x, -1); if (hours(x) > 0) return x; } return addDays(d, -1); };
+    return { hours, prev };
+  }
+  /** 「到貨區間 1/5(二) - 1/11(一)」→ 第一天；沒寫年份，取離 near 最近的那一年 */
+  function windowStart(text, near) {
+    const m = String(text || '').match(/(\d{1,2})\/(\d{1,2})/);
+    if (!m || !isYmd(near)) return '';
+    const c = [-1, 0, 1].map((k) => `${+near.slice(0, 4) + k}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`).filter(isYmd);
+    return c.sort((a, b) => Math.abs(Date.parse(a) - Date.parse(near)) - Math.abs(Date.parse(b) - Date.parse(near)))[0] || '';
+  }
+  const mondayOnOrAfter = (d) => addDays(d, (8 - dow(d)) % 7);
+  /** 沒有到貨區間：跟著週一那一輪；週一當天（或之後）才新增、或過了週一沒做完 → 下一輪 */
+  function softDue(ship, added, cal, today) {
+    let mon = mondayOnOrAfter(ship || today);
+    if (added && added >= mon) mon = mondayOnOrAfter(addDays(added, 1));
+    if (mon < today) mon = mondayOnOrAfter(today);
+    const out = cal.hours(mon) > 0 ? mon : cal.prev(mon);
+    return { ship: out, due: maxD(cal.prev(out), today), hard: false };
+  }
+  /** 一筆 B2C 訂單 → 哪天寄、哪天前做完、是不是硬期限 */
+  function dueOf(o, cal, today) {
+    const added = String(o.added || '').slice(0, 10), first = o.win ? windowStart(o.win, o.ship || added || today) : '';
+    if (!first) return Object.assign(softDue(o.ship, added, cal, today), { bad: !!o.win });
+    const ship = cal.prev(first);
+    return { ship, due: maxD(maxD(cal.prev(ship), added && added <= ship ? added : ''), today), hard: true, first, mismatch: !!o.ship && o.ship !== ship };
+  }
+
+  function b2cItems(b2c, cal, today, warnings) {
+    const items = [], left = {};
+    (b2c.pos || []).forEach((p) => (p.items || []).forEach((i) => { const n = Math.max(0, num(i.qty) - num(i.rec)); if (n) left[i.sku] = (left[i.sku] || 0) + n; }));
+    const snap = b2c.snapAt ? Date.parse(b2c.snapAt) : 0;
+    const inPo = (o) => (!b2c.shipTo || o.permit <= b2c.shipTo) && !(snap && Date.parse(String(o.added).replace(' ', 'T') + '+08:00') > snap);
+    const orders = (b2c.orders || []).map((o) => Object.assign({ o, issued: inPo(o) }, dueOf(o, cal, today)));
+    const sum = (f) => orders.filter(f).reduce((a, x) => a + num(x.o.qty), 0);
+    const bad = [...new Set(orders.filter((x) => x.bad).map((x) => x.o.win))], mis = [...new Set(orders.filter((x) => x.mismatch).map((x) => `${x.o.win}（最早可出廠日 ${x.o.ship}）`))];
+    if (bad.length) warnings.push(`到貨區間讀不懂，先當成沒有區間（${sum((x) => x.bad)} 盒）：${bad.join('、')}`);
+    if (mis.length) warnings.push(`到貨區間跟最早可出廠日對不上，先照到貨區間算：${mis.join('、')}`);
+    const push = (x, qty, issued) => items.push({ kind: 'b2c', sku: x.o.sku, qty, ship: x.ship, due: x.due, hard: x.hard, win: x.hard ? x.o.win : '', factory: x.o.ship, issued });
+    // 做完的先算給寄出日最早的（同一天先算有到貨區間的），所以還沒做的從最晚的開始放
+    orders.filter((x) => x.issued).sort((a, b) => (a.ship < b.ship ? 1 : a.ship > b.ship ? -1 : a.hard - b.hard)).forEach((x) => {
+      const n = Math.min(left[x.o.sku] || 0, num(x.o.qty)); if (!n) return;
+      left[x.o.sku] -= n; push(x, n, true);
+    });
+    const rest = Object.assign({ o: { ship: '' } }, softDue('', '', cal, today));
+    const next = dow(today) === 1 ? softDue('', today, cal, today) : rest;    // 對不到訂單的：算這一輪；今天是週一就算下週一
+    Object.entries(left).forEach(([sku, n]) => { if (n) items.push({ kind: 'b2c', sku, qty: n, ship: next.ship, due: next.due, hard: false, win: '', factory: '', issued: true, loose: true }); });
+    orders.filter((x) => !x.issued).forEach((x) => { if (num(x.o.qty)) push(x, num(x.o.qty), false); });
+    return items;
+  }
+  function b2bItems(pos, cal, today, days, warnings) {
+    const items = [], noDate = [], locked = [];
+    const day = (d) => (days[d] = days[d] || {});
+    (pos || []).forEach((p) => {
+      if (p.status === 'void') return;
+      const rep = {}, reps = p.reports || (p.done ? [p.done] : []);
+      reps.forEach((b) => (b.lines || []).forEach((l) => { const n = num(l.qty); rep[l.sku] = (rep[l.sku] || 0) + n; if (isYmd(b.date)) day(b.date).b2bDone = (day(b.date).b2bDone || 0) + n; }));
+      const ord = {}; (p.lines || []).forEach((l) => { ord[l.sku] = (ord[l.sku] || 0) + num(l.qty); });
+      const d0 = String(p.date || '').slice(0, 10); if (isYmd(d0)) day(d0).b2bAdd = (day(d0).b2bAdd || 0) + Object.values(ord).reduce((a, b) => a + b, 0);
+      if (p.status === 'done') return;
+      const n = Object.entries(ord).reduce((a, [k, q]) => a + Math.max(0, q - (rep[k] || 0)), 0);
+      if (!n) return;
+      if (p.sgGone || p.xtDel) { locked.push(p.po); return; }
+      const src = Array.isArray(p.src) ? p.src : Object.values(p.src || {}), arrive = src.map((s) => s && s.earliest).filter(isYmd).sort()[0] || '';
+      if (!arrive) noDate.push(p.po);
+      const ship = arrive ? cal.prev(arrive) : '';
+      items.push({ kind: 'b2b', sku: p.po, qty: n, ship, arrive, due: arrive ? maxD(cal.prev(ship), today) : '', hard: !!arrive, issued: true });
+    });
+    if (noDate.length) warnings.push(`B2B 沒有到貨日，盒數有算、沒算進燈號：${noDate.join('、')}`);
+    if (locked.length) warnings.push(`B2B 已鎖住（刪單待確認），沒有算進去：${locked.join('、')}`);
+    return items;
+  }
+
+  function compute({ now, b2c, b2b, settings }) {
+    const s = Object.assign({}, DEFAULTS, settings), cal = calendar(s), t = tw(now), today = t.date, warnings = [], days = {};
+    const rate = num(s.rate) || DEFAULTS.rate;
+    Object.entries((b2c && b2c.days) || {}).forEach(([d, v]) => { days[d] = { b2cAdd: num(v.add), b2cDone: num(v.done) }; });
+    const items = (b2c ? b2cItems(b2c, cal, today, warnings) : []).concat(b2bItems(b2b, cal, today, days, warnings));
+    const stale = !b2c || !b2c.at || now - Date.parse(b2c.at) > STALE_MIN * 60e3;
+    if (b2c && b2c.at && !(b2c.orders || []).length) warnings.push('讀不到今天的總表，B2C 剩下的先全部算這一輪');
+    const frac = Math.min(1, Math.max(0, (DAY_END - t.hour) / (DAY_END - DAY_START)));
+    const avail = (to) => { let h = cal.hours(today) * frac; for (let d = addDays(today, 1), i = 0; d <= to && i < 400; d = addDays(d, 1), i++) h += cal.hours(d); return h; };
+    const workdays = (to) => { let c = 0; for (let d = today, i = 0; d <= to && i < 400; d = addDays(d, 1), i++) if (cal.hours(d) > 0 && (d !== today || frac > 0)) c++; return c; };
+    // 每個期限：到那天為止全部要做完的（B2C＋B2B）÷ 到那天為止有的人工時
+    let cum = 0;
+    const deadlines = [...new Set(items.map((i) => i.due).filter(Boolean))].sort().map((due) => {
+      const g = items.filter((i) => i.due === due), q = (f) => g.filter(f).reduce((a, i) => a + i.qty, 0);
+      const row = { due, b2c: q((i) => i.kind === 'b2c' && i.issued), unissued: q((i) => !i.issued), b2b: q((i) => i.kind === 'b2b'), hard: q((i) => i.hard) };
+      cum += (row.b2c + row.unissued + row.b2b) / rate;
+      const a = avail(due), ratio = a / cum;
+      return Object.assign(row, { need: r1(cum), avail: r1(a), ratio, short: r1(Math.max(0, cum - a)), workdays: workdays(due) });
+    });
+    const color = (x) => (x >= 1 ? 'green' : x >= 0.8 ? 'yellow' : 'red');
+    const lamp = (rows, left, unissued) => {
+      const worst = rows.slice().sort((a, b) => a.ratio - b.ratio)[0] || null;
+      return { left, unissued, hours: r1(left / rate), pct: worst ? Math.floor(worst.ratio * 100 + 1e-9) : null, worst, light: stale ? 'gray' : worst ? color(worst.ratio + 1e-12) : 'green' };
+    };
+    const sum = (f) => items.filter(f).reduce((a, i) => a + i.qty, 0);
+    const B = lamp(deadlines.filter((d) => d.b2c || d.unissued), sum((i) => i.kind === 'b2c' && i.issued), sum((i) => !i.issued));
+    const C = lamp(deadlines.filter((d) => d.b2b), sum((i) => i.kind === 'b2b'), 0);
+    const all = lamp(deadlines, B.left + C.left, B.unissued);
+    // 每個到貨區間：還沒過寄出日的都列（做完的顯示剩 0）；過了寄出日的，有剩才列
+    const wins = {};
+    ((b2c && b2c.orders) || []).forEach((o) => {
+      if (!o.win) return; const x = dueOf(o, cal, today); if (!x.hard) return;
+      const w = wins[o.win] = wins[o.win] || { win: o.win, ship: x.ship, due: x.due, left: 0, unissued: 0, total: 0 };
+      w.total += num(o.qty); w.due = maxD(w.due, x.due);
+    });
+    items.filter((i) => i.win).forEach((i) => { wins[i.win][i.issued ? 'left' : 'unissued'] += i.qty; });
+    Object.keys(wins).forEach((k) => { if (wins[k].ship < today && !(wins[k].left + wins[k].unissued)) delete wins[k]; });
+    const last3 = []; for (let d = cal.prev(today); last3.length < 3; d = cal.prev(d)) last3.push(d);
+    const avg3 = (k) => r1(last3.reduce((a, d) => a + num((days[d] || {})[k]), 0) / 3);
+    const mons = []; for (let d = dow(today) === 1 ? today : addDays(mondayOnOrAfter(today), -7); mons.length < 4; d = addDays(d, -7)) mons.push(d);
+    return { today, now, stale, at: (b2c && b2c.at) || '', items, deadlines, b2c: B, b2b: C, all, days, warnings,
+      windows: Object.values(wins).sort((a, b) => (a.ship < b.ship ? -1 : 1)),
+      shipToday: sum((i) => i.kind === 'b2c' && i.issued && i.factory === today),
+      speed: { days: last3, b2cAdd: avg3('b2cAdd'), b2cDone: avg3('b2cDone'), b2bAdd: avg3('b2bAdd'), b2bDone: avg3('b2bDone') },
+      mondayAvg: Math.round(mons.reduce((a, d) => a + num((days[d] || {}).b2cAdd), 0) / 4) };
+  }
+  return { compute, calendar, windowStart, dueOf, tw, addDays, DEFAULTS, HOLIDAYS };
+});
