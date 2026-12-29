@@ -67,10 +67,8 @@
   function dueOf(o, cal, today) {
     const added = String(o.added || '').slice(0, 10), first = o.win ? windowStart(o.win, o.ship || added || today) : '';
     if (!first) return Object.assign(softDue(o.ship, added, cal, today), { bad: !!o.win });
-    // 最早可出廠日比區間第一天的前一天晚：那天才出得了廠，照它寄；寄到時（隔天）已經過了區間最後一天才要提醒
-    const usual = cal.prev(first), ship = isYmd(o.ship) && o.ship > usual ? cal.onOrAfter(o.ship) : usual;
-    const end = windowStart(String(o.win).replace(/^.*?\d{1,2}\/\d{1,2}/, ''), first);
-    return { ship, due: maxD(maxD(cal.prev(ship), added && added <= ship ? added : ''), today), hard: true, first, miss: !!end && addDays(ship, 1) > end };
+    const ship = isYmd(o.ship) ? cal.onOrAfter(o.ship) : cal.prev(first);   // 直接照最早可出廠日寄（Jay 2026-12-29）；沒填才用區間第一天的前一個工作天
+    return { ship, due: maxD(maxD(cal.prev(ship), added && added <= ship ? added : ''), today), hard: true, first };
   }
 
   const isLate = (ship, today, over) => ship < today || (ship === today && over);   // 過了該寄出的日子（當天下班後也算）
@@ -82,9 +80,9 @@
     const inPo = (o) => (!b2c.shipTo || o.permit <= b2c.shipTo) && !(snap && Date.parse(String(o.added).replace(' ', 'T') + '+08:00') > snap);
     const orders = (b2c.orders || []).map((o) => Object.assign({ o, issued: inPo(o) }, dueOf(o, cal, base)));
     const sum = (f) => orders.filter(f).reduce((a, x) => a + num(x.o.qty), 0);
-    const bad = [...new Set(orders.filter((x) => x.bad).map((x) => x.o.win))], off = {};
+    const bad = [...new Set(orders.filter((x) => x.bad).map((x) => x.o.win))];
     if (bad.length) warnings.push(`到貨區間讀不懂，先當成沒有區間（${sum((x) => x.bad)} 盒）：${bad.join('、')}`);
-    const push = (x, qty, issued) => { if (x.miss) { const k = `${x.o.win}|${x.ship}`; off[k] = (off[k] || 0) + qty; } items.push({ kind: 'b2c', sku: x.o.sku, qty, ship: x.ship, due: x.due, hard: x.hard, win: x.hard ? x.o.win : '', factory: x.o.ship, issued, late: x.hard && isLate(x.ship, today, over) }); };
+    const push = (x, qty, issued) => items.push({ kind: 'b2c', sku: x.o.sku, qty, ship: x.ship, due: x.due, hard: x.hard, win: x.hard ? x.o.win : '', factory: x.o.ship, issued, late: x.hard && isLate(x.ship, today, over) });
     // 做完的先算給寄出日最早的（同一天先算有到貨區間的），所以還沒做的從最晚的開始放
     orders.filter((x) => x.issued).sort((a, b) => (a.ship < b.ship ? 1 : a.ship > b.ship ? -1 : a.hard - b.hard)).forEach((x) => {
       const n = Math.min(left[x.o.sku] || 0, num(x.o.qty)); if (!n) return;
@@ -94,7 +92,6 @@
     const next = dow(today) === 1 && today === base ? softDue('', today, cal, base) : rest;    // 對不到訂單的：算這一輪；今天是週一就算下週一
     Object.entries(left).forEach(([sku, n]) => { if (n) items.push({ kind: 'b2c', sku, qty: n, ship: next.ship, due: next.due, hard: false, win: '', factory: '', issued: true, loose: true }); });
     orders.filter((x) => !x.issued).forEach((x) => { if (num(x.o.qty)) push(x, num(x.o.qty), false); });
-    Object.entries(off).forEach(([k, n]) => { const [w, d] = k.split('|'); warnings.push(`有 ${n} 盒 ${+d.slice(5, 7)}/${+d.slice(8)} 才能寄，寄到時已經過了客人要的「${w.replace(/^＊.*?＊/, '')}」，請跟心茶確認`); });
     return items;
   }
   function b2bItems(pos, cal, today, base, over, days, warnings) {
