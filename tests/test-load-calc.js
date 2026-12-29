@@ -46,27 +46,27 @@ eq('剩餘盒數只算已開單', [r.b2c.left, r.b2c.unissued], [70, 30]);
 
 // 達成率與燈號
 const one = (qty, extra) => Object.assign({ at: b2c.at, shipTo: '2026-12-31', snapAt: b2c.at, days: {}, orders: [], pos: [{ po: 1, date: '2026-12-28', items: [{ sku: 'X', qty, rec: 0 }] }] }, extra);
-const light = (qty, hours, b2b) => { const x = L.compute({ now: at('2026-12-29T08:30:00'), b2c: one(qty), b2b: b2b || [], settings: { hours, rates: { a: 12, b: 12, c: 12 }, days: {} } }); return x.b2c; };
-eq('312 盒、一天 8＝92% 黃燈、缺 2', [light(312, 8).pct, light(312, 8).light, light(312, 8).worst.short], [92, 'yellow', 2]);
-eq('312 盒、一天 6＝69% 紅燈', [light(312, 6).pct, light(312, 6).light], [69, 'red']);
-eq('剛好 100% 綠燈', [light(288, 8).pct, light(288, 8).light], [100, 'green']);
-eq('99.7% 不能四捨五入成綠燈', [light(289, 8).pct, light(289, 8).light], [99, 'yellow']);
-eq('剛好 80% 黃燈', light(360, 8).light, 'yellow');
+const light = (qty, hours) => L.compute({ now: at('2026-12-29T08:30:00'), b2c: one(qty), b2b: [], settings: { hours, rates: { a: 12, b: 12, c: 12 }, days: {} } }).rounds[0].people;
+eq('312 盒＝26 人工時、一人一天 8 小時、剩 3 天 24 小時 → 每天 1.1 人', light(312, 8), 1.1);
+eq('一人一天 6 小時 → 每天 1.4 人', light(312, 6), 1.4);
+eq('剛好 1 人', light(288, 8), 1);
+eq('沒有要做的 → 0 人', light(0, 8), 0);
+
 const po = (arr, qty, rep, x) => Object.assign({ po: 'PO-9', status: 'open', date: '2026-12-28', lines: [{ sku: 'B', qty }], src: [{ earliest: arr }], reports: rep ? [{ date: '2026-12-29', lines: [{ sku: 'B', qty: rep }] }] : [] }, x);
 r = L.compute({ now: at('2026-12-29T08:30:00'), b2c: one(276), b2b: [po('2027-01-05', 24)], settings: S });
-eq('B2B 1/5 到貨 → 1/4 出貨 → 12/31 做完，跟 B2C 疊在一起不夠', [r.items.find((i) => i.kind === 'b2b').due, r.b2c.pct, r.b2c.light, r.b2b.light, r.all.light], ['2026-12-31', 96, 'yellow', 'yellow', 'yellow']);
+eq('B2B 1/5 到貨 → 1/4 出貨 → 12/31 做完，跟 B2C 一起算人數', [r.items.find((i) => i.kind === 'b2b').due, r.rounds[0].people], ['2026-12-31', 1]);
 r = L.compute({ now: at('2026-12-29T08:30:00'), b2c: one(276), b2b: [po('2027-01-15', 24)], settings: S });
 eq('B2B 期限晚 → 兩邊都綠', [r.b2c.light, r.b2b.light], ['green', 'green']);
 r = L.compute({ now: at('2026-12-29T08:30:00'), b2c: one(12), b2b: [po('2027-01-15', 24, 20), po('2027-01-15', 5, 0, { status: 'void' }), po('2027-01-15', 5, 0, { sgGone: { at: 'x' } }), po('', 7, 0, { po: 'PO-8' })], settings: S });
 eq('B2B 扣回報、不算作廢和鎖住；沒到貨日的列提醒', [r.b2b.left, r.warnings.some((w) => /PO-8/.test(w)), r.days['2026-12-29'].b2bDone], [11, true, 20]);
 r = L.compute({ now: at('2026-12-29T13:30:00'), b2c: one(288), b2b: [], settings: S });
-eq('下午一點半：今天只剩一半工時', r.b2c.worst.avail, 20);
+eq('下午一點半：今天只剩一半工時', r.deadlines[0].avail, 20);
 r = L.compute({ now: at('2026-12-29T09:31:00'), b2c, b2b: [], settings: S });
 eq('超過 30 分鐘沒更新 → 灰燈', [r.stale, r.b2c.light, r.all.light], [true, 'gray', 'gray']);
 r = L.compute({ now: at('2026-12-29T09:00:00'), b2c: null, b2b: [], settings: S });
 eq('還沒有 B2C 資料 → 灰燈不報錯', [r.stale, r.all.light], [true, 'gray']);
 r = L.compute({ now: at('2026-12-29T09:00:00'), b2c: one(0), b2b: [], settings: S });
-eq('沒有要做的 → 綠燈、沒有百分比', [r.b2c.light, r.b2c.pct], ['green', null]);
+eq('沒有要做的 → 綠燈、剩 0 盒', [r.b2c.light, r.b2c.word], ['green', '剩 0 盒']);
 
 // 提醒
 r = L.compute({ now: at('2026-12-28T14:00:00'), b2c: Object.assign({}, b2c, { at: new Date(at('2026-12-28T14:00:00')).toISOString(), shipTo: '2027-01-03', orders: [
@@ -93,26 +93,26 @@ const lateB = { shipTo: '2027-01-03', snapAt: new Date(at('2026-12-28T12:30:00')
   orders: [{ sku: 'AA00362', qty: 60, permit: '2026-12-28', ship: '2026-12-28', win: '到貨區間 12/29(二) - 1/4(一)', added: '2026-12-24 09:00:00' }, { sku: 'AA00359', qty: 24, permit: '2026-12-28', ship: '2026-12-28', win: '', added: '2026-12-28 09:00:00' }] };
 const run = (t, b, x) => L.compute({ now: at(t), b2c: Object.assign({}, b, { at: new Date(at(t)).toISOString() }), b2b: x || [], settings: S });
 r = run('2026-12-28T10:00:00', lateB);
-eq('寄出當天還在上班：還不算遲到', [r.b2c.late, r.b2c.light, r.b2c.word], [0, 'green', '來得及']);
+eq('寄出當天還在上班：還不算遲到', [r.b2c.late, r.b2c.light, r.b2c.word], [0, 'green', '剩 67 盒']);
 r = run('2026-12-28T20:00:00', lateB);
-eq('寄出當天下班後沒做完：遲到、紅燈；要補做的排明天，不會顯示 0%', [r.b2c.late, r.b2c.light, r.b2c.word, r.deadlines[0].due, r.b2c.pct > 0], [43, 'red', '遲到 43 盒', '2026-12-29', true]);
+eq('寄出當天下班後沒做完：遲到、紅燈；要補做的排明天，人數照平均分到那一輪', [r.b2c.late, r.b2c.light, r.b2c.word, r.deadlines[0].due, r.rounds[0].people], [43, 'red', '遲到 43 盒', '2026-12-29', 0.2]);
 r = run('2026-12-29T09:00:00', lateB);
-eq('隔天人力夠也維持紅燈；合計跟著紅；B2B 不受影響', [r.b2c.light, r.b2c.word, r.all.light, r.b2b.light, r.b2b.word], ['red', '遲到 43 盒', 'red', 'green', '沒有要做的']);
+eq('隔天人力夠也維持紅燈；合計跟著紅；B2B 不受影響', [r.b2c.light, r.b2c.word, r.all.light, r.b2b.light, r.b2b.word], ['red', '遲到 43 盒', 'red', 'green', '剩 0 盒']);
 eq('先做清單：遲到的在最前面，有短品名', r.todo.map((x) => [x.name, x.qty, x.late, x.due]), [['緞藏金匣盒 12入（茶包・茶點組）', 43, true, '2026-12-29'], ['雙層緋紅盒 20入', 24, false, '2026-12-31']]);
 r = run('2026-12-29T09:00:00', Object.assign({}, lateB, { pos: [{ po: 845, date: '2026-12-28', items: [{ sku: 'AA00359', qty: 24, rec: 0 }] }] }));
-eq('遲到的做完就解除', [r.b2c.late, r.b2c.light, r.b2c.word], [0, 'green', '來得及']);
+eq('遲到的做完就解除', [r.b2c.late, r.b2c.light, r.b2c.word], [0, 'green', '剩 24 盒']);
 r = run('2026-12-28T20:00:00', one(24, { orders: [{ sku: 'X', qty: 24, permit: '2026-12-28', ship: '2026-12-28', win: '', added: '2026-12-24 09:00:00' }] }));
 eq('沒到貨區間的，週一下班後沒做完 → 下一輪，不算遲到', [r.b2c.late, r.items[0].due], [0, '2026-12-31']);
 r = run('2027-01-02T10:00:00', one(24));
 eq('週末看：從下一個工作天算起，不會 0%', [r.deadlines[0].due, r.b2c.light], ['2027-01-04', 'green']);
 
-// 還能接幾盒新單：看新單會排進的那一輪，不看今天補做的期限
-r = run('2026-12-29T09:00:00', lateB);
-eq('新單排 12/31：連遲到的共 67 盒、還能接 221', [r.all.next, r.all.room], [{ due: '2026-12-31', boxes: 67, need: 5.6, avail: 24 }, 221]);
-r = run('2026-12-29T09:00:00', lateB, [po('2027-01-05', 200)]);
-eq('後面的期限比較緊，就照後面的', [r.all.next.boxes, r.all.room], [267, 21]);
-r = run('2026-12-29T09:00:00', lateB, [po('2027-01-07', 400)]);
-eq('1/5 到期的 B2B 吃掉餘裕', [r.all.next.boxes, r.all.room], [67, 13]);
+// 每天要幾個人：到那天為止要的人工時 ÷ 一個人到那天有幾小時；中間有更緊的期限就看最緊的
+r = run('2026-12-29T09:00:00', one(0), [po('2027-01-07', 192), Object.assign(po('2027-01-12', 48), { po: 'PO-8' })]);
+eq('1/5 前要 16 小時、有 40 小時＝0.4；1/8 前要 20 小時、有 64 小時＝0.3 → 看比較緊的 0.4', [r.rounds[1].mon, r.rounds[1].people], ['2027-01-11', 0.4]);
+r = run('2026-12-29T09:00:00', one(576), [po('2027-01-07', 24)]);
+eq('後面那幾列只看自己那段的期限，不會被前面最趕的蓋掉：48 小時/24＝2；50 小時/40＝1.3（1/5 前）', r.rounds.map((x) => x.people), [2, 1.3]);
+r = run('2026-12-29T17:30:00', lateB);
+eq('快下班時遲到的不會變成要十幾個人', r.rounds[0].people < 1, true);
 
 // 最早可出廠日年份打錯、比到貨區間晚（2026-12-29 實際遇到）
 const T = '2026-12-29T09:00:00', ord = (win, ship, x) => one(28, Object.assign({ shipTo: '2027-01-04', orders: [Object.assign({ sku: 'X', qty: 28, permit: '2026-12-28', ship, win, added: '2026-12-28 10:26:22' }, x)] }));
@@ -151,11 +151,6 @@ r = run('2027-01-04T20:00:00', multi);
 eq('週一下班後：看下一個週一，沒做完的算遲到', [r.rounds[0].mon, r.rounds[0].late, r.rounds[0].total], ['2027-01-11', 36, 42]);
 eq('改一天人工時，簡單版數字不變', rd(L.compute({ now: at(T), b2c: Object.assign({}, multi, { at: new Date(at(T)).toISOString() }), b2b: [], settings: { hours: 40, rates: { a: 12, b: 12, c: 12 }, days: {} } })), rd(run(T, multi)));
 
-// 白話狀態與盒數
-const w = (qty, hours) => { const x = L.compute({ now: at('2026-12-29T08:30:00'), b2c: one(qty), b2b: [], settings: { hours, rates: { a: 12, b: 12, c: 12 }, days: {} } }); return [x.b2c.word, x.b2c.worst.boxes, x.b2c.worst.shortBoxes, x.all.room]; };
-eq('有點趕：312 盒、有 288 盒的時間', w(312, 8), ['有點趕，差 24 盒', 312, 24, -24]);
-eq('做不完', w(312, 6), ['做不完，差 96 盒', 312, 96, -96]);
-eq('來得及，還能再接 53 盒', w(235, 8), ['來得及', 235, 0, 53]);
 r = L.compute({ now: at('2026-12-29T09:31:00'), b2c: Object.assign({}, lateB, { at: new Date(at('2026-12-29T09:00:00')).toISOString() }), b2b: [], settings: S });
 eq('資料太舊', [r.b2c.light, r.b2c.word], ['gray', '資料沒更新']);
 r = run('2026-12-29T09:00:00', one(0), [Object.assign(po('2026-12-29', 10), { lines: [{ sku: 'AA00362', name: N[0].name, qty: 6 }, { sku: 'B', qty: 4 }] })]);
@@ -163,13 +158,14 @@ eq('B2B 過了出貨日＝遲到；清單有單號、品名用採購單的', [r.
 // 三類盒子速度不同（Melvin 2026-12-29：10-12、15-18、22-25，取中間 11、16、23）
 const K = (n) => L.classOf(n, {});
 eq('照品名分類', ['《禮盒》天地禮盒含緞帶_12入', '《x》天地蓋正方松木禮盒_空盒含內襯', '《x》三層燙金禮盒_33入', '《x》長韻松木禮盒_茶葉罐款3入', '《x》緞藏金匣禮盒_12入', '《x》盛景緞藏禮盒_18入', '《x》雙層緋紅禮盒_20入', '《x》方韻松木禮盒_2入', '《x》黃色Pizza盒_6入', '《x》單層緋紅禮盒_10入', '《x》單層天蓋禮盒_12入', '《x》單層天韻禮盒_12入'].map((n) => K(n).cls).join(''), 'aaaaaabbcccc');
+eq('預設一個人一天 6 小時', L.DEFAULTS.hours, 6);
 eq('不認得的 → 先算中間，標成還沒分類', [K('《x》緞帶喜茶禮盒_茶包款4入'), K('')], [{ kind: '緞帶喜茶盒', cls: 'b', known: false }, { kind: '沒有品名', cls: 'b', known: false }]);
 eq('茶包、茶葉合成一類', [K('【 阿薩姆紅茶 】 3g茶包_50入 （袋裝）').kind, K('《不再生產》_茶葉 （裸裝）  - 蜜香紅烏龍 【 50克裝 】').kind], ['茶包、茶葉（不是盒子）', '茶包、茶葉（不是盒子）']);
 eq('自己指定的優先', L.classOf('《x》緞帶喜茶禮盒_4入', { '緞帶喜茶盒': 'c' }), { kind: '緞帶喜茶盒', cls: 'c', known: true });
 const mixB = one(0, { names: [{ sku: 'A', name: '《x》天地禮盒_12入' }, { sku: 'C', name: '《x》單層緋紅禮盒_10入' }, { sku: 'U', name: '《x》緞帶喜茶禮盒_4入' }], pos: [{ po: 1, date: '2026-12-28', items: [{ sku: 'A', qty: 22, rec: 0 }, { sku: 'C', qty: 46, rec: 0 }, { sku: 'U', qty: 32, rec: 0 }] }] });
 const go = (set) => L.compute({ now: at(T), b2c: Object.assign({}, mixB, { at: new Date(at(T)).toISOString() }), b2b: [], settings: set });
 r = go({ hours: 8, days: {}, rate: 12 });
-eq('每款用自己的速度加總：22÷11＋46÷23＋32÷16＝6；舊的一律 12 不再用', [r.rounds[0].hours, r.deadlines[0].need, r.b2c.hours, r.rounds[0].cls], [6, 6, 6, [{ cls: 'a', qty: 22, hours: 2 }, { cls: 'b', qty: 32, hours: 2 }, { cls: 'c', qty: 46, hours: 2 }]]);
+eq('每款用自己的速度加總：22÷11＋46÷23＋32÷16＝6；舊的一律 12 不再用', [r.rounds[0].hours, r.deadlines[0].need, r.rounds[0].cls], [6, 6, [{ cls: 'a', qty: 22, hours: 2 }, { cls: 'b', qty: 32, hours: 2 }, { cls: 'c', qty: 46, hours: 2 }]]);
 eq('先做清單的人工時也照自己的速度', r.todo.map((x) => [x.sku, x.hours]).sort(), [['A', 2], ['C', 2], ['U', 2]]);
 eq('盒型清單：還沒分類的排最前', r.types.map((x) => [x.kind, x.cls, x.known, x.qty]), [['緞帶喜茶盒', 'b', false, 32], ['單層緋紅盒', 'c', true, 46], ['天地盒', 'a', true, 22]]);
 eq('改分類和速度', go({ hours: 8, days: {}, rates: { a: 10, b: 16, c: 23 }, kinds: { '緞帶喜茶盒': 'a' } }).rounds[0].hours, 7.4);
