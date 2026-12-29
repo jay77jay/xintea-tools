@@ -135,6 +135,22 @@ eq('沒填最早可出廠日：用區間第一天的前一個工作天', r.items
 r = run(T, ord('＊限量販售＊到貨區間 12/29(二) - 1/4(一)', '2026-12-28'));
 eq('真的過期的還是遲到', r.b2c.late, 28);
 
+// 簡單版：每個週一前還剩幾盒 ÷ 12
+const mk = (sku, qty, ship, x) => Object.assign({ sku, qty, permit: '2026-12-28', ship, win: '', added: '2026-12-24 09:00:00' }, x);
+const multi = one(0, { shipTo: '2027-01-08', pos: [{ po: 1, date: '2026-12-28', items: [{ sku: 'L', qty: 12, rec: 0 }, { sku: 'N', qty: 30, rec: 6 }] }], orders: [
+  mk('L', 12, '2026-12-28', { win: '到貨區間 12/29(二) - 1/4(一)' }), mk('N', 30, '2027-01-04', { win: '到貨區間 1/5(二) - 1/11(一)' }), mk('U', 6, '2027-01-11', { permit: '2027-01-10', win: '到貨區間 1/12(二) - 1/18(一)' })] });
+const rd = (x) => x.rounds.map((a) => [a.mon, a.late, a.b2c, a.b2b, a.unissued, a.total, a.hours]);
+r = run(T, multi, [po('2027-01-07', 24)]);
+eq('每輪：遲到併進下週一、B2B 歸到寄出那一週、未開單也算', rd(r), [['2027-01-04', 12, 36, 0, 0, 36, 3], ['2027-01-11', 0, 6, 24, 6, 30, 2.5]]);
+eq('那一週裡更早要做完的另外列', r.rounds[1].early, [{ due: '2027-01-05', qty: 24 }]);
+eq('每輪加起來＝全部剩的', r.rounds.reduce((a, x) => a + x.total, 0), r.items.reduce((a, x) => a + x.qty, 0));
+eq('沒有要做的也列出下週一', rd(run(T, one(0))), [['2027-01-04', 0, 0, 0, 0, 0, 0]]);
+r = run('2027-01-04T10:00:00', multi);
+eq('週一上班時間：這一輪就是今天', [r.rounds[0].mon, r.rounds[0].total], ['2027-01-04', 36]);
+r = run('2027-01-04T20:00:00', multi);
+eq('週一下班後：看下一個週一，沒做完的算遲到', [r.rounds[0].mon, r.rounds[0].late, r.rounds[0].total], ['2027-01-11', 36, 42]);
+eq('改一天人工時，簡單版數字不變', rd(L.compute({ now: at(T), b2c: Object.assign({}, multi, { at: new Date(at(T)).toISOString() }), b2b: [], settings: { hours: 40, rate: 12, days: {} } })), rd(run(T, multi)));
+
 // 白話狀態與盒數
 const w = (qty, hours) => { const x = L.compute({ now: at('2026-12-29T08:30:00'), b2c: one(qty), b2b: [], settings: { hours, rate: 12, days: {} } }); return [x.b2c.word, x.b2c.worst.boxes, x.b2c.worst.shortBoxes, x.all.room]; };
 eq('有點趕：312 盒、有 288 盒的時間', w(312, 8), ['有點趕，差 24 盒', 312, 24, -24]);

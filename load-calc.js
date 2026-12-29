@@ -178,7 +178,16 @@
     const last3 = []; for (let d = cal.prev(today); last3.length < 3; d = cal.prev(d)) last3.push(d);
     const avg3 = (k) => r1(last3.reduce((a, d) => a + num((days[d] || {})[k]), 0) / 3);
     const mons = []; for (let d = dow(today) === 1 ? today : addDays(mondayOnOrAfter(today), -7); mons.length < 4; d = addDays(d, -7)) mons.push(d);
-    return { today, now, stale, at: (b2c && b2c.at) || '', items, todo, rate, deadlines, b2c: B, b2b: C, all, days, warnings,
+    // 簡單版：每個週一前還剩幾盒 ÷ 每人工時做幾盒。只看盒數，跟一天有幾人工時無關；遲到的併進最近的週一
+    const first = mondayOnOrAfter(base), byMon = { [first]: [] };
+    items.forEach((i) => { const m = i.ship ? maxD(mondayOnOrAfter(i.ship), first) : first; (byMon[m] = byMon[m] || []).push(i); });
+    const rounds = Object.keys(byMon).sort().map((mon) => {
+      const x = byMon[mon], q = (f) => x.filter(f).reduce((a, i) => a + i.qty, 0), usual = cal.prev(cal.hours(mon) > 0 ? mon : cal.prev(mon)), early = {};
+      x.forEach((i) => { if (!i.late && i.due && i.due < usual) early[i.due] = (early[i.due] || 0) + i.qty; });
+      const total = q(() => true);
+      return { mon, late: q((i) => i.late), b2c: q((i) => i.kind === 'b2c'), b2b: q((i) => i.kind === 'b2b'), unissued: q((i) => !i.issued), total, hours: r1(total / rate), early: Object.keys(early).sort().map((due) => ({ due, qty: early[due] })) };
+    });
+    return { rounds, today, now, stale, at: (b2c && b2c.at) || '', items, todo, rate, deadlines, b2c: B, b2b: C, all, days, warnings,
       windows: Object.values(wins).sort((a, b) => (a.ship < b.ship ? -1 : 1)),
       shipToday: sum((i) => i.kind === 'b2c' && i.issued && i.factory === today),
       speed: { days: last3, b2cAdd: avg3('b2cAdd'), b2cDone: avg3('b2cDone'), b2bAdd: avg3('b2bAdd'), b2bDone: avg3('b2bDone') },
