@@ -117,6 +117,9 @@
     return items;
   }
 
+  /* 最難做的盒子（Melvin：大木盒、精裝、三層、天地盒，1 小時 10～12 盒）；長韻松木盒當大木盒，方韻當中木盒 */
+  const HARD_RATE = 11, isHard = (name) => /三層|天地|長韻松木|大木|精裝/.test(name || '');
+
   function compute({ now, b2c, b2b, settings }) {
     const s = Object.assign({}, DEFAULTS, settings), cal = calendar(s), t = tw(now), today = t.date, warnings = [], days = {};
     const perHour = num(s.perHour) > 0 ? num(s.perHour) : DEFAULTS.perHour;
@@ -183,7 +186,11 @@
       const x = byMon[mon], q = (f) => x.filter(f).reduce((a, i) => a + i.qty, 0), usual = cal.prev(cal.hours(mon) > 0 ? mon : cal.prev(mon)), early = {};
       x.forEach((i) => { if (!i.late && i.due && i.due < usual) early[i.due] = (early[i.due] || 0) + i.qty; });
       const total = q(() => true), until = maxD(usual, base), ppl = people(seen, until); seen = until;
-      return { mon, late: q((i) => i.late), b2c: q((i) => i.kind === 'b2c'), b2b: q((i) => i.kind === 'b2b'), unissued: q((i) => !i.issued), total, hours: r1(hoursOf(x)), h: hoursOf(x), until, people: ppl, early: Object.keys(early).sort().map((due) => ({ due, qty: early[due] })) };
+      // 一半以上是難做的盒子、而且多花 1 人工時以上 → 提醒人數抓鬆
+      const hx = x.filter((i) => isHard(fullOf[i.sku])), hq = hx.reduce((a, i) => a + i.qty, 0), more = hq / HARD_RATE - hq / perHour, hn = {};
+      hx.forEach((i) => { const k = nameParts('', fullOf[i.sku]).base.replace(/ (\d+(入|克)|試吃.*|空盒.*)$/, ''); hn[k] = (hn[k] || 0) + i.qty; });
+      const hard = hq * 2 >= total && more >= 1 ? { qty: hq, more: Math.round(more), names: Object.entries(hn).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n} 盒`) } : null;
+      return { mon, hard, late: q((i) => i.late), b2c: q((i) => i.kind === 'b2c'), b2b: q((i) => i.kind === 'b2b'), unissued: q((i) => !i.issued), total, hours: r1(hoursOf(x)), h: hoursOf(x), until, people: ppl, early: Object.keys(early).sort().map((due) => ({ due, qty: early[due] })) };
     });
     return { rounds, perHour, perDay: num(s.hours), today, now, stale, at: (b2c && b2c.at) || '', items, todo, deadlines, b2c: B, b2b: C, all, days, warnings,
       windows: Object.values(wins).sort((a, b) => (a.ship < b.ship ? -1 : 1)),
@@ -191,5 +198,5 @@
       speed: { days: last3, b2cAdd: avg3('b2cAdd'), b2cDone: avg3('b2cDone'), b2bAdd: avg3('b2bAdd'), b2bDone: avg3('b2bDone') },
       mondayAvg: Math.round(mons.reduce((a, d) => a + num((days[d] || {}).b2cAdd), 0) / 4) };
   }
-  return { compute, shortNames, calendar, windowStart, dueOf, tw, addDays, DEFAULTS, HOLIDAYS };
+  return { compute, shortNames, isHard, calendar, windowStart, dueOf, tw, addDays, DEFAULTS, HOLIDAYS };
 });

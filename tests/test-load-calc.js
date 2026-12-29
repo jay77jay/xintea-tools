@@ -163,4 +163,10 @@ eq('306 盒 ÷ 17 ＝ 18 人工時；到 12/31 一個人做得了 18 小時 → 
 eq('舊設定的 rate、rates 不再用', go({ rate: 12, rates: { a: 1, b: 1, c: 1 } }).rounds[0].hours, 18);
 eq('填 0 或空白 → 用 17', [go({ perHour: 0 }).perHour, go({ perHour: '' }).perHour], [17, 17]);
 eq('可以改', go({ perHour: 15 }).rounds[0].hours, 20.4);
+// 難做的盒子佔一半以上 → 提醒人數抓鬆
+const hardRun = (a, c) => L.compute({ now: at('2026-12-29T09:00:00'), b2c: one(0, { at: new Date(at('2026-12-29T09:00:00')).toISOString() }), settings: {}, b2b: [Object.assign(po('2027-01-15', 1), { lines: [{ sku: 'W', name: '《x》長韻松木禮盒_茶包・茶點組22入_紅', qty: a }, { sku: 'R', name: '《x》單層緋紅禮盒_10入', qty: c }] })] }).rounds.map((x) => x.hard);
+eq('187 盒長韻松木、100 盒單層：提醒，多 6 人工時', hardRun(187, 100), [null, { qty: 187, more: 6, names: ['長韻松木盒 187 盒'] }]);
+eq('剛好一半要提醒、不到一半不提醒', [!!hardRun(50, 50)[1], hardRun(49, 51)[1]], [true, null]);
+eq('少量不提醒（多不到 1 人工時）', hardRun(20, 0)[1], null);
+eq('老闆說的四種算難做；中木盒、雙層、單層不算', ['《x》天地禮盒_12入', '《x》天地蓋正方松木禮盒_空盒含內襯', '《x》三層燙金禮盒_33入', '《x》長韻松木禮盒_3入', '《x》精裝禮盒_3入', '《x》方韻松木禮盒_2入', '《x》雙層緋紅禮盒_20入', '《x》單層天蓋禮盒_12入', ''].map(L.isHard), [true, true, true, true, true, false, false, false, false]);
 console.log(bad ? `\n❌ ${bad}/${n} 項沒過` : `\n✅ 全部 ${n} 項通過`); process.exit(bad ? 1 : 0);
