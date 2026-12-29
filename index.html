@@ -7,7 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
-<script src="load-calc.js?v=2026-12-29-2"></script>
+<script src="load-calc.js?v=2026-12-29-3"></script>
 <style>
   :root { --line:#e3e6ea; --ink:#1d2329; --sub:#66707a; --pri:#2b6cb0; }
   * { box-sizing: border-box; }
@@ -58,6 +58,8 @@
   #loadPanel details { margin-top:14px; } #loadPanel summary { cursor:pointer; font-weight:600; font-size:15px; padding:8px 0; }
   #loadPanel .tag { display:inline-block; font-size:12px; font-weight:600; border-radius:4px; padding:1px 6px; background:#eef1f4; } #loadPanel .tag.red { background:#d93636; color:#fff; }
   #loadPanel .wrap { overflow-x:auto; }
+  #loadPanel .sum { border:1px solid var(--line); border-radius:8px; padding:12px 14px; margin:10px 0; font-size:15px; } #loadPanel .sum strong { display:block; font-size:19px; margin:2px 0; }
+  #loadPanel table.rd td, #loadPanel table.rd th { text-align:right; } #loadPanel table.rd td:first-child, #loadPanel table.rd th:first-child { text-align:left; } #loadPanel table.rd tr.first td { font-weight:600; background:#f6f7f9; }
   #loadPanel table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums; }
   #loadPanel th, #loadPanel td { padding:6px 8px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; }
   #loadPanel th { font-weight:600; color:var(--sub); font-size:12px; } #loadPanel th:first-child, #loadPanel td:first-child { text-align:left; }
@@ -88,6 +90,8 @@
     nav a .short { display:block; }
     #load { width:100%; justify-content:space-between; gap:6px; padding:6px 10px; }
     #load .w { display:none; }
+    #load { flex-wrap:wrap; } #load .c:first-child { flex:1 0 100%; justify-content:center; }
+    #loadPanel table.rd td:first-child { white-space:normal; } #loadPanel table.rd td, #loadPanel table.rd th { padding-left:4px; padding-right:4px; }
     body { padding-bottom:calc(62px + env(safe-area-inset-bottom)); }
   }
   .offline { position:absolute; inset:0; display:none; align-items:center; justify-content:center; padding:16px; background:#f6f7f9; }
@@ -113,7 +117,7 @@
 <script>
 // 整合入口：三個工具原本的網址都照常可用（QR 碼、書籤不用改），這裡用分頁把它們放在一起。
 // 每個分頁第一次點開才載入，之後切換不重新載入（填到一半的資料不會不見）。
-const VERSION = 'xintea-hub-2026-12-29-2';
+const VERSION = 'xintea-hub-2026-12-29-3';
 // 2026-12-08：加「出貨比對」＝公司電腦本機的 shipment.html（start-shipment.bat 開的 localhost:8080），
 // 只有那台電腦能開；手機或別台電腦會是空白，上方黃條說明。第一次在這個分頁裡要再登入一次 Google
 // （嵌在工作台裡的頁面，瀏覽器不跟單獨開的分頁共用登入）。
@@ -222,9 +226,10 @@ function loadRender() {
   if (LD.err) { btn.textContent = '產能燈號讀取失敗'; btn.title = LD.err; return; }
   if (!ok) return;
   const r = loadResult();
-  // 上方只講結論（來得及／有點趕／做不完／遲到），百分比收在點開後的「詳細數字」
+  // 前面是簡單版（下週一前還剩幾盒 ÷ 12），後面是系統判斷，兩個並列（Jay 2026-12-29）
+  const n = r.rounds[0];
   const chip = (name, x) => `<span class="c"><i class="lamp ${x.light}" role="img" aria-label="${LIGHT_NAME[x.light]}"></i><span>${name}</span><b class="pct ${x.light}">${x.word}</b></span>`;
-  btn.innerHTML = chip('B2C', r.b2c) + chip('B2B', r.b2b) + `<span class="c"><span>共剩 <b>${r.all.left}</b> 盒</span></span>`;
+  btn.innerHTML = `<span class="c"><span>${md(n.mon)}前剩</span><b>${n.total} 盒＝${n.hours} 人工時</b></span>` + chip('B2C', r.b2c) + chip('B2B', r.b2b);
   if (LD.open) loadPanel(r);
 }
 function sayOf(name, x, stale) {
@@ -234,6 +239,15 @@ function sayOf(name, x, stale) {
   else if (w.short > 0) t = `最緊的是 ${md(w.due)}：要 ${w.need} 人工時，只有 ${w.avail}，<b>還缺 ${w.shortBoxes} 盒（${w.short} 人工時）</b>${w.workdays ? `，等於剩下 ${w.workdays} 個工作天每天要多 ${Math.ceil(w.short / w.workdays * 10) / 10} 人工時` : '，今天的工作時間已經過了'}。`;
   else t = `${x.late ? `有 ${x.late} 盒遲到；人力夠。` : '來得及。'}最緊的是 ${md(w.due)}：要 ${w.need} 人工時，有 ${w.avail}。`;
   return `<div class="say ${x.light}"><b>${name}　${x.pct === null ? '' : '人力夠用 '}${pctTxt(x)}</b>　剩 ${x.left} 盒${x.unissued ? `（另有 ${x.unissued} 盒還沒開採購單）` : ''}<br>${t}</div>`;
+}
+/** 簡單版：每個週一前還剩幾盒 ÷ 每人工時做幾盒，不猜人力 */
+function roundsHtml(r) {
+  const n = r.rounds[0], near = r.rounds.slice(0, 4), far = r.rounds.slice(4), sum = (k) => far.reduce((a, x) => a + x[k], 0), h = (q) => Math.round(q / r.rate * 10) / 10;
+  const early = (x) => x.early.length ? `<br><span class="mut">其中 ${x.early.map((e) => `${e.qty} 盒 ${md(e.due)}前要做完`).join('、')}</span>` : '';
+  const row = (x, i) => `<tr class="${i ? '' : 'first'}"><td>${md(x.mon)}前${early(x)}</td><td>${x.b2c}</td><td>${x.b2b}</td><td>${x.total}</td><td>${x.hours}</td></tr>`;
+  return `<div class="sum">${md(n.mon)}前還剩<strong>${n.total} 盒 ÷ ${r.rate} ＝ ${n.hours} 人工時</strong>B2C ${n.b2c} 盒、B2B ${n.b2b} 盒${n.late ? `，<b class="pct red">其中 ${n.late} 盒已經遲到</b>` : ''}</div>
+  <div class="wrap"><table class="rd"><tr><th>哪天前要寄</th><th>B2C 剩</th><th>B2B 剩</th><th>合計</th><th>人工時</th></tr>${near.map(row).join('')}${far.length ? `<tr><td>更後面</td><td>${sum('b2c')}</td><td>${sum('b2b')}</td><td>${sum('total')}</td><td>${h(sum('total'))}</td></tr>` : ''}</table></div>
+  <div class="mut">只算目前收到的單，後面幾週還會增加。B2B 照自己的寄出日放進那一週。</div>`;
 }
 const hrs = (n) => `約 ${n} 人工時`;
 /** 第一眼看的結論：遲到的先講，再講剩下的做不做得完、還能不能接新單 */
@@ -267,6 +281,8 @@ function loadPanel(r) {
   <div class="mut">B2C ${b.at ? hm(b.at) + ' 更新' : '還沒有資料'}・B2B 同仁回報後馬上更新${b.masterKey ? `・總表 ${+b.masterKey.slice(4, 6)}/${+b.masterKey.slice(6, 8)} ${b.masterKey.slice(8, 10)}:${b.masterKey.slice(10, 12)}` : ''}</div>
   ${r.stale ? `<div class="warn">B2C 超過 30 分鐘沒更新${b.error ? `：${escL(b.error)}` : ''}。每天 7:00～21:00 每 10 分鐘更新；這段時間還是灰燈，請看公司電腦的工作程式有沒有開、SG 有沒有登入。</div>` : ''}
   ${b.masterError ? `<div class="warn">新的總表讀不到，先用上一份：${escL(b.masterError)}</div>` : ''}
+  ${roundsHtml(r)}
+  <h3>系統判斷（參考）</h3><div class="mut">照「一天總共 ${s.hours} 人工時」算的。這個數字不準，判斷就不準；可以在最下面的「設定」改。</div>
   ${conclude(r)}
   ${r.warnings.map((w) => `<div class="warn">${escL(w)}</div>`).join('')}
   ${todoHtml(r)}
