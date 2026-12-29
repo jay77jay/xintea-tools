@@ -73,7 +73,7 @@ r = L.compute({ now: at('2026-12-28T14:00:00'), b2c: Object.assign({}, b2c, { at
   { sku: 'A1', qty: 60, permit: '2026-12-28', ship: '2026-12-28', win: '', added: '2026-12-28 09:00:00' }, { sku: 'A2', qty: 10, permit: '2026-12-28', ship: '2026-12-28', win: '到貨區間 年前', added: '2026-12-28 09:00:00' }] }), b2b: [], settings: S });
 eq('出廠日是今天、還沒做完：70 盒；區間讀不懂有提醒', [r.shipToday, r.warnings.some((w) => /讀不懂/.test(w))], [70, true]);
 r = L.compute({ now: at('2026-12-29T09:00:00'), b2c: Object.assign({}, b2c, { orders: [{ sku: 'A1', qty: 60, permit: '2026-12-29', ship: '2027-01-07', win: '到貨區間 1/5(二) - 1/11(一)', added: '2026-12-28 09:00:00' }] }), b2b: [], settings: S });
-eq('區間跟最早可出廠日對不上 → 提醒，照區間算', [r.warnings.some((w) => /對不上/.test(w)), r.items[0].due], [true, '2026-12-31']);
+eq('最早可出廠日比區間第一天晚 → 照最早可出廠日', [r.warnings, r.items[0].due], [[], '2027-01-06']);
 eq('近 3 個工作天平均（不含今天、不含假日 12/25）', L.compute({ now: at('2026-12-29T09:00:00'), b2c, b2b: [], settings: S }).speed.b2cDone, 51.3);
 eq('最近 4 個週一平均新增', L.compute({ now: at('2026-12-29T09:00:00'), b2c: Object.assign({}, b2c, { days: { '2026-12-07': { add: 44 }, '2026-12-14': { add: 150 }, '2026-12-21': { add: 128 }, '2026-12-28': { add: 286 } } }), b2b: [], settings: S }).mondayAvg, 152);
 r = L.compute({ now: at('2026-12-28T14:00:00'), b2c: { at: new Date(at('2026-12-28T14:00:00')).toISOString(), shipTo: '2026-12-31', pos: [], days: {}, orders: b2c.orders.slice(0, 2) }, b2b: [], settings: S });
@@ -113,6 +113,25 @@ r = run('2026-12-29T09:00:00', lateB, [po('2027-01-05', 200)]);
 eq('後面的期限比較緊，就照後面的', [r.all.next.boxes, r.all.room], [267, 21]);
 r = run('2026-12-29T09:00:00', lateB, [po('2027-01-07', 400)]);
 eq('1/5 到期的 B2B 吃掉餘裕', [r.all.next.boxes, r.all.room], [67, 13]);
+
+// 最早可出廠日年份打錯、比到貨區間晚（2026-12-29 實際遇到）
+const T = '2026-12-29T09:00:00', ord = (win, ship, x) => one(28, Object.assign({ shipTo: '2027-01-04', orders: [Object.assign({ sku: 'X', qty: 28, permit: '2026-12-28', ship, win, added: '2026-12-28 10:26:22' }, x)] }));
+r = run(T, ord('到貨區間 1/5(二) - 1/11(一)', '2026-01-04'));
+eq('年份打成 2026：當成 2027/1/4，不算遲到、不跳提醒', [r.b2c.late, r.items[0].ship, r.items[0].due, r.warnings], [0, '2027-01-04', '2026-12-31', []]);
+r = run(T, ord('', '2026-01-04'));
+eq('沒有區間的也修年份', [r.items[0].ship, r.items[0].factory], ['2027-01-04', '2027-01-04']);
+r = run(T, ord('', '2026-12-21', { added: '2026-12-15 10:00:00' }));
+eq('正常的日期不動', r.items[0].factory, '2026-12-21');
+r = run(T, ord('＊限量販售＊到貨區間 12/29(二) - 1/4(一)', '2027-01-04'));
+eq('最早可出廠日比較晚：照它寄，不算遲到；寄到時已過區間才提醒', [r.b2c.late, r.items[0].ship, r.items[0].due, r.warnings.length, /28 盒.*1\/4/.test(r.warnings[0] || '')], [0, '2027-01-04', '2026-12-31', 1, true]);
+r = run(T, ord('到貨區間 1/5(二) - 1/11(一)', '2027-01-06'));
+eq('還在區間內：照最早可出廠日，不提醒', [r.items[0].ship, r.items[0].due, r.warnings], ['2027-01-06', '2027-01-05', []]);
+r = run(T, ord('到貨區間 1/5(二) - 1/11(一)', '2027-01-10'));
+eq('最早可出廠日是星期日 → 下一個工作天寄', r.items[0].ship, '2027-01-11');
+r = run(T, ord('到貨區間 1/5(二) - 1/11(一)', '2026-12-30'));
+eq('最早可出廠日比較早：照到貨區間，不提醒', [r.items[0].ship, r.warnings], ['2027-01-04', []]);
+r = run(T, ord('＊限量販售＊到貨區間 12/29(二) - 1/4(一)', '2026-12-28'));
+eq('真的過期的還是遲到', r.b2c.late, 28);
 
 // 白話狀態與盒數
 const w = (qty, hours) => { const x = L.compute({ now: at('2026-12-29T08:30:00'), b2c: one(qty), b2b: [], settings: { hours, rate: 12, days: {} } }); return [x.b2c.word, x.b2c.worst.boxes, x.b2c.worst.shortBoxes, x.all.room]; };
