@@ -7,7 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
-<script src="load-calc.js?v=2026-12-29-6"></script>
+<script src="load-calc.js?v=2026-12-29-7"></script>
 <style>
   :root { --line:#e3e6ea; --ink:#1d2329; --sub:#66707a; --pri:#2b6cb0; }
   * { box-sizing: border-box; }
@@ -117,7 +117,7 @@
 <script>
 // 整合入口：三個工具原本的網址都照常可用（QR 碼、書籤不用改），這裡用分頁把它們放在一起。
 // 每個分頁第一次點開才載入，之後切換不重新載入（填到一半的資料不會不見）。
-const VERSION = 'xintea-hub-2026-12-29-6';
+const VERSION = 'xintea-hub-2026-12-29-7';
 // 2026-12-08：加「出貨比對」＝公司電腦本機的 shipment.html（start-shipment.bat 開的 localhost:8080），
 // 只有那台電腦能開；手機或別台電腦會是空白，上方黃條說明。第一次在這個分頁裡要再登入一次 Google
 // （嵌在工作台裡的頁面，瀏覽器不跟單獨開的分頁共用登入）。
@@ -239,6 +239,7 @@ function roundsHtml(r) {
   const early = (x) => x.early.length ? `<br><span class="mut">其中 ${x.early.map((e) => `${e.qty} 盒 ${md(e.due)}前要做完`).join('、')}</span>` : '';
   const row = (x, i) => `<tr class="${i ? '' : 'first'}"><td>${md(x.mon)}前${early(x)}</td><td>${x.b2c}</td><td>${x.b2b}</td><td>${x.total}</td><td>${x.hours}</td><td>${x.people}</td></tr>`;
   return `<div class="sum">${md(n.mon)}前還剩<strong>${n.total ? `${n.total} 盒，每天要 ${ppl(n.people)} 個人` : '沒有要做的'}</strong>${n.total ? `${n.total} 盒 ÷ 1 小時 ${r.perHour} 盒 ＝ ${n.hours} 人工時；÷ 1 個人一天 ${r.perDay} 小時，等於 ${Math.round(n.h / (r.perDay || 1) * 10) / 10} 個人做一天。從現在到 ${md(n.until)}，平均每天 ${n.people} 個人。<br>` : ''}B2C ${n.b2c} 盒、B2B ${n.b2b} 盒${n.late ? `，<b class="pct red">其中 ${n.late} 盒已經遲到</b>` : ''}</div>
+  ${near.filter((x) => x.hard).map((x) => `<div class="warn"><b>${md(x.mon)}前人數請抓鬆一點</b>：${x.total} 盒裡有 ${x.hard.qty} 盒比較難做（${x.hard.names.map(escL).join('、')}），1 小時做不到 ${r.perHour} 盒，大約要多 ${x.hard.more} 人工時。</div>`).join('')}
   ${near.slice(1).filter((x) => ppl(x.people) > ppl(n.people)).slice(0, 1).map((x) => `<div class="warn">後面更趕：到 ${md(x.until)}為止，每天要 ${ppl(x.people)} 個人。</div>`).join('')}
   <div class="wrap"><table class="rd"><tr><th>哪天前要寄</th><th>B2C 剩</th><th>B2B 剩</th><th>合計</th><th>人工時</th><th>每天幾人</th></tr>${near.map(row).join('')}${far.length ? `<tr><td>更後面</td><td>${sum('b2c')}</td><td>${sum('b2b')}</td><td>${sum('total')}</td><td>${Math.round(sum('h') * 10) / 10}</td><td></td></tr>` : ''}</table></div>
   <div class="mut">「每天幾人」是從現在到那時候，每天平均要幾個人，前面幾週的也一起算。只算目前收到的單，後面幾週還會增加。B2B 照自己的寄出日放進那一週。</div>`;
