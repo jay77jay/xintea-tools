@@ -1205,3 +1205,11 @@ Jay：希望一鍵把「心茶 B2C 已經完全入庫」的採購單標示完成
 - B2B 由網頁直接聽 `xintea_b2b_po`。
 
 **測試**：`tests/test-load-calc.js`、`tests/test-load-worker.js <B2B 資料夾>`；畫面用 `?demo=1`（本機才有效，`&as=staff` 看同仁身分）。
+
+## 35. 新竹標籤頁等換頁、訂單檔名有編號也認得（Jay 2026-12-29，b2c-start-2026-12-29-1、xintea_stage2.py）
+
+- 新竹「第 1 批找不到還沒印的單（0/2）」：上傳後剛讀完清單又馬上重開同一個標籤頁，`hctFrame` 抓到還沒換掉的舊畫面，第一次讀到 2 筆、換頁瞬間再讀變 0 筆。改成 `hctOpenLab`：先在舊畫面做記號，等到新畫面才往下做（最多 30 秒）。
+- 黑貓「訂單1／2／3.pdf」沒讀進去：原本只認「訂單.pdf」結尾。結尾可帶 1～2 位編號（訂單1、訂單 2、訂單-3、訂單(1)）；配對檢查也逐號對，只有一邊拆檔時不誤報。
+- `xintea_stage2.py` 不在 git，備份 `xintea_stage2.py.bak_2026-12-29`。
+
+實作狀態：`tests/test-hct-batch.js` 新增情境 E（改前重現同一個錯誤）9/9、`tests/test-stage2-names.js` 改前 4/7 → 7/7；回歸 test-hct 11 個情境、hct-fallback 12、shipdate 19、rethrow 23。test-ocr-early 22/23：S4 的 `rememberVendor is not defined` 是測試沒跟上 shipment.html，跟這次無關。還沒驗證：真的新竹網站。b2b-worker 要重新啟動才生效；`xintea_stage2.py` 不用。
