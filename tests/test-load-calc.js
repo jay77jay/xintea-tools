@@ -4,7 +4,7 @@ const L = require('../load-calc.js');
 let n = 0, bad = 0;
 const eq = (name, got, want) => { n++; const a = JSON.stringify(got), b = JSON.stringify(want), ok = a === b; if (!ok) bad++; console.log(`${ok ? '✅' : '❌'} ${name}${ok ? '' : `\n   得到 ${a}\n   應為 ${b}`}`); };
 const at = (s) => Date.parse(s + '+08:00');
-const S = { hours: 8, rates: { a: 12, b: 12, c: 12 }, days: {} };
+const S = { hours: 8, perHour: 12, days: {} };
 const cal = L.calendar(S);
 
 // 工作天
@@ -46,7 +46,7 @@ eq('剩餘盒數只算已開單', [r.b2c.left, r.b2c.unissued], [70, 30]);
 
 // 達成率與燈號
 const one = (qty, extra) => Object.assign({ at: b2c.at, shipTo: '2026-12-31', snapAt: b2c.at, days: {}, orders: [], pos: [{ po: 1, date: '2026-12-28', items: [{ sku: 'X', qty, rec: 0 }] }] }, extra);
-const light = (qty, hours) => L.compute({ now: at('2026-12-29T08:30:00'), b2c: one(qty), b2b: [], settings: { hours, rates: { a: 12, b: 12, c: 12 }, days: {} } }).rounds[0].people;
+const light = (qty, hours) => L.compute({ now: at('2026-12-29T08:30:00'), b2c: one(qty), b2b: [], settings: { hours, perHour: 12, days: {} } }).rounds[0].people;
 eq('312 盒＝26 人工時、一人一天 8 小時、剩 3 天 24 小時 → 每天 1.1 人', light(312, 8), 1.1);
 eq('一人一天 6 小時 → 每天 1.4 人', light(312, 6), 1.4);
 eq('剛好 1 人', light(288, 8), 1);
@@ -149,25 +149,18 @@ r = run('2027-01-04T10:00:00', multi);
 eq('週一上班時間：這一輪就是今天', [r.rounds[0].mon, r.rounds[0].total], ['2027-01-04', 36]);
 r = run('2027-01-04T20:00:00', multi);
 eq('週一下班後：看下一個週一，沒做完的算遲到', [r.rounds[0].mon, r.rounds[0].late, r.rounds[0].total], ['2027-01-11', 36, 42]);
-eq('改一天人工時，簡單版數字不變', rd(L.compute({ now: at(T), b2c: Object.assign({}, multi, { at: new Date(at(T)).toISOString() }), b2b: [], settings: { hours: 40, rates: { a: 12, b: 12, c: 12 }, days: {} } })), rd(run(T, multi)));
+eq('改一天人工時，簡單版數字不變', rd(L.compute({ now: at(T), b2c: Object.assign({}, multi, { at: new Date(at(T)).toISOString() }), b2b: [], settings: { hours: 40, perHour: 12, days: {} } })), rd(run(T, multi)));
 
 r = L.compute({ now: at('2026-12-29T09:31:00'), b2c: Object.assign({}, lateB, { at: new Date(at('2026-12-29T09:00:00')).toISOString() }), b2b: [], settings: S });
 eq('資料太舊', [r.b2c.light, r.b2c.word], ['gray', '資料沒更新']);
 r = run('2026-12-29T09:00:00', one(0), [Object.assign(po('2026-12-29', 10), { lines: [{ sku: 'AA00362', name: N[0].name, qty: 6 }, { sku: 'B', qty: 4 }] })]);
 eq('B2B 過了出貨日＝遲到；清單有單號、品名用採購單的', [r.b2b.word, r.todo.map((x) => [x.kind, x.po, x.name, x.qty])], ['遲到 10 盒', [['b2b', 'PO-9', '緞藏金匣盒 12入', 6], ['b2b', 'PO-9', 'B', 4]]]);
-// 三類盒子速度不同（Melvin 2026-12-29：10-12、15-18、22-25，取中間 11、16、23）
-const K = (n) => L.classOf(n, {});
-eq('照品名分類', ['《禮盒》天地禮盒含緞帶_12入', '《x》天地蓋正方松木禮盒_空盒含內襯', '《x》三層燙金禮盒_33入', '《x》長韻松木禮盒_茶葉罐款3入', '《x》緞藏金匣禮盒_12入', '《x》盛景緞藏禮盒_18入', '《x》雙層緋紅禮盒_20入', '《x》方韻松木禮盒_2入', '《x》黃色Pizza盒_6入', '《x》單層緋紅禮盒_10入', '《x》單層天蓋禮盒_12入', '《x》單層天韻禮盒_12入'].map((n) => K(n).cls).join(''), 'aaaaaabbcccc');
-eq('預設一個人一天 6 小時', L.DEFAULTS.hours, 6);
-eq('不認得的 → 先算中間，標成還沒分類', [K('《x》緞帶喜茶禮盒_茶包款4入'), K('')], [{ kind: '緞帶喜茶盒', cls: 'b', known: false }, { kind: '沒有品名', cls: 'b', known: false }]);
-eq('茶包、茶葉合成一類', [K('【 阿薩姆紅茶 】 3g茶包_50入 （袋裝）').kind, K('《不再生產》_茶葉 （裸裝）  - 蜜香紅烏龍 【 50克裝 】').kind], ['茶包、茶葉（不是盒子）', '茶包、茶葉（不是盒子）']);
-eq('自己指定的優先', L.classOf('《x》緞帶喜茶禮盒_4入', { '緞帶喜茶盒': 'c' }), { kind: '緞帶喜茶盒', cls: 'c', known: true });
-const mixB = one(0, { names: [{ sku: 'A', name: '《x》天地禮盒_12入' }, { sku: 'C', name: '《x》單層緋紅禮盒_10入' }, { sku: 'U', name: '《x》緞帶喜茶禮盒_4入' }], pos: [{ po: 1, date: '2026-12-28', items: [{ sku: 'A', qty: 22, rec: 0 }, { sku: 'C', qty: 46, rec: 0 }, { sku: 'U', qty: 32, rec: 0 }] }] });
-const go = (set) => L.compute({ now: at(T), b2c: Object.assign({}, mixB, { at: new Date(at(T)).toISOString() }), b2b: [], settings: set });
-r = go({ hours: 8, days: {}, rate: 12 });
-eq('每款用自己的速度加總：22÷11＋46÷23＋32÷16＝6；舊的一律 12 不再用', [r.rounds[0].hours, r.deadlines[0].need, r.rounds[0].cls], [6, 6, [{ cls: 'a', qty: 22, hours: 2 }, { cls: 'b', qty: 32, hours: 2 }, { cls: 'c', qty: 46, hours: 2 }]]);
-eq('先做清單的人工時也照自己的速度', r.todo.map((x) => [x.sku, x.hours]).sort(), [['A', 2], ['C', 2], ['U', 2]]);
-eq('盒型清單：還沒分類的排最前', r.types.map((x) => [x.kind, x.cls, x.known, x.qty]), [['緞帶喜茶盒', 'b', false, 32], ['單層緋紅盒', 'c', true, 46], ['天地盒', 'a', true, 22]]);
-eq('改分類和速度', go({ hours: 8, days: {}, rates: { a: 10, b: 16, c: 23 }, kinds: { '緞帶喜茶盒': 'a' } }).rounds[0].hours, 7.4);
-eq('速度填 0 或空白 → 用預設', go({ hours: 8, days: {}, rates: { a: 0, b: '', c: null } }).rounds[0].hours, 6);
+// Melvin 2026-12-29：不用分盒型，平均 1 小時 17 盒；一個人一天 6 小時
+eq('預設：1 小時 17 盒、一個人一天 6 小時', [L.DEFAULTS.perHour, L.DEFAULTS.hours], [17, 6]);
+const go = (set) => L.compute({ now: at('2026-12-29T09:00:00'), b2c: Object.assign({}, one(306), { at: new Date(at('2026-12-29T09:00:00')).toISOString() }), b2b: [], settings: set });
+r = go({});
+eq('306 盒 ÷ 17 ＝ 18 人工時；到 12/31 一個人做得了 18 小時 → 每天 1 人', [r.rounds[0].hours, r.rounds[0].people, r.perHour], [18, 1, 17]);
+eq('舊設定的 rate、rates 不再用', go({ rate: 12, rates: { a: 1, b: 1, c: 1 } }).rounds[0].hours, 18);
+eq('填 0 或空白 → 用 17', [go({ perHour: 0 }).perHour, go({ perHour: '' }).perHour], [17, 17]);
+eq('可以改', go({ perHour: 15 }).rounds[0].hours, 20.4);
 console.log(bad ? `\n❌ ${bad}/${n} 項沒過` : `\n✅ 全部 ${n} 項通過`); process.exit(bad ? 1 : 0);
