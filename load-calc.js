@@ -2,7 +2,7 @@
 // 規則寫在 b2b-worker-jobs.md 第 38 節。
 (function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(); else root.LoadCalc = make(); })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  const DEFAULTS = { hours: 8, rates: { a: 11, b: 16, c: 23 }, kinds: {}, days: {} };   // 一天可用人工時、三類盒子每人工時盒數（Melvin 2026-12-29 給的範圍取中間）、自己指定的分類、單獨改的日子
+  const DEFAULTS = { hours: 6, rates: { a: 11, b: 16, c: 23 }, kinds: {}, days: {} };   // 一個人一天做幾小時、三類盒子每人工時盒數（Melvin 2026-12-29 給的範圍取中間）、自己指定的分類、單獨改的日子
   const HOLIDAYS = { '2026-12-25': 0, '2027-01-01': 0 };                // 內建休假；其他假日在設定裡加
   const DAY_START = 9, DAY_END = 18;                                    // 今天剩多少工時：照 9:00～18:00 的比例
   const STALE_MIN = 30;
@@ -141,33 +141,27 @@
     const stale = !b2c || !b2c.at || now - Date.parse(b2c.at) > STALE_MIN * 60e3;
     if (b2c && b2c.at && !(b2c.orders || []).length) warnings.push('讀不到今天的總表，B2C 剩下的先全部算這一輪');
     const avail = (to) => { let h = cal.hours(today) * frac; for (let d = addDays(today, 1), i = 0; d <= to && i < 400; d = addDays(d, 1), i++) h += cal.hours(d); return h; };
-    const workdays = (to) => { let c = 0; for (let d = today, i = 0; d <= to && i < 400; d = addDays(d, 1), i++) if (cal.hours(d) > 0 && (d !== today || frac > 0)) c++; return c; };
     // 每個期限：到那天為止全部要做完的（B2C＋B2B）÷ 到那天為止有的人工時
-    let cum = 0, boxes = 0;
+    let cum = 0;
     const deadlines = [...new Set(items.map((i) => i.due).filter(Boolean))].sort().map((due) => {
       const g = items.filter((i) => i.due === due), q = (f) => g.filter(f).reduce((a, i) => a + i.qty, 0);
       const row = { due, b2c: q((i) => i.kind === 'b2c' && i.issued), unissued: q((i) => !i.issued), b2b: q((i) => i.kind === 'b2b'), hard: q((i) => i.hard) };
-      cum += hoursOf(g); boxes += row.b2c + row.unissued + row.b2b;
-      const a = avail(due), ratio = a / cum, rate = boxes / cum;   // 差幾盒、還能接幾盒：用到這天為止的平均速度換算
-      return Object.assign(row, { need: r1(cum), avail: r1(a), ratio, short: r1(Math.max(0, cum - a)), boxes, cum, shortBoxes: Math.ceil(Math.max(0, cum - a) * rate - 1e-6), spare: Math.floor((a - cum) * rate + 1e-6), workdays: workdays(due) });
+      cum += hoursOf(g);
+      return Object.assign(row, { need: r1(cum), avail: r1(avail(due)) });
     });
-    const color = (x) => (x >= 1 ? 'green' : x >= 0.8 ? 'yellow' : 'red');
-    const lateOf = (f) => items.filter((i) => i.late && f(i)).reduce((a, i) => a + i.qty, 0);
-    // 遲到的一定紅燈，做完才解除；其他看人工時夠不夠
-    const lamp = (rows, left, unissued, late, mine) => {
-      const worst = rows.slice().sort((a, b) => a.ratio - b.ratio)[0] || null;
-      const own = worst ? color(worst.ratio + 1e-12) : 'green', light = stale ? 'gray' : late ? 'red' : own;
-      const word = stale ? '資料沒更新' : late ? `遲到 ${late} 盒` : !worst ? '沒有要做的' : own === 'green' ? '來得及' : `${own === 'yellow' ? '有點趕' : '做不完'}，差 ${worst.shortBoxes} 盒`;
-      return { left, unissued, late, hours: r1(hoursOf(mine)), lateHours: r1(hoursOf(mine.filter((i) => i.late))), pct: worst ? Math.floor(worst.ratio * 100 + 1e-9) : null, worst, own, light, word };
-    };
     const sum = (f) => items.filter(f).reduce((a, i) => a + i.qty, 0);
-    const B = lamp(deadlines.filter((d) => d.b2c || d.unissued), sum((i) => i.kind === 'b2c' && i.issued), sum((i) => !i.issued), lateOf((i) => i.kind === 'b2c'), items.filter((i) => i.kind === 'b2c' && i.issued));
-    const C = lamp(deadlines.filter((d) => d.b2b), sum((i) => i.kind === 'b2b'), 0, lateOf((i) => i.kind === 'b2b'), items.filter((i) => i.kind === 'b2b'));
-    const all = lamp(deadlines, B.left + C.left, B.unissued, B.late + C.late, items.filter((i) => i.issued));
-    // 現在進來的新單會排進哪一輪、那天前總共要做幾盒；還能再接幾盒＝那天和之後每個期限裡最少的餘裕
-    const nd = softDue('', base, cal, base).due, before = items.filter((i) => i.due && i.due <= nd), upto = before.reduce((a, i) => a + i.qty, 0), upH = hoursOf(before);
-    all.next = { due: nd, boxes: upto, need: r1(upH), avail: r1(avail(nd)) };
-    all.room = Math.min(Math.floor((avail(nd) - upH) * (upto ? upto / upH : rates.b) + 1e-6), ...deadlines.filter((d) => d.due > nd).map((d) => d.spare));
+    // 遲到的一定紅燈，做完才解除。不判斷做不做得完（要先知道有幾個人），只算每天要幾個人
+    const lamp = (f) => {
+      const mine = items.filter(f), left = mine.filter((i) => i.issued).reduce((a, i) => a + i.qty, 0), lt = mine.filter((i) => i.late), late = lt.reduce((a, i) => a + i.qty, 0);
+      return { left, unissued: mine.reduce((a, i) => a + i.qty, 0) - left, late, lateHours: r1(hoursOf(lt)), light: stale ? 'gray' : late ? 'red' : 'green', word: stale ? '資料沒更新' : late ? `遲到 ${late} 盒` : `剩 ${left} 盒` };
+    };
+    const B = lamp((i) => i.kind === 'b2c'), C = lamp((i) => i.kind === 'b2b'), all = lamp(() => true);
+    // 到 to 為止每天要幾個人（只看 from 之後的期限，前面的各自有一列）：中間每個期限都要趕得上，取最多的。遲到的平均分在這段時間，不算成今天要全部做完
+    const lateH = hoursOf(items.filter((i) => i.late));
+    const people = (from, to) => {
+      const ds = [...new Set(items.filter((i) => !i.late && i.due && i.due > from && i.due <= to).map((i) => i.due).concat(to))];
+      return r1(Math.max(...ds.map((d) => { const h = hoursOf(items.filter((i) => !i.late && (i.due ? i.due <= d : d === to))) + (d === to ? lateH : 0), a = avail(d); return h && a ? h / a : 0; })));
+    };
     // 先做清單：遲到的 → 期限早的 → 一定要準時的 → 盒數多的
     const nm = shortNames(full.filter((x) => x.name));
     const poOf = {}; ((b2c && b2c.pos) || []).forEach((p) => (p.items || []).forEach((i) => { if (num(i.qty) > num(i.rec)) (poOf[i.sku] = poOf[i.sku] || []).push('PO-' + p.po); }));
@@ -193,15 +187,16 @@
     // 簡單版：每個週一前還剩幾盒 ÷ 那一類每人工時做幾盒。只看盒數，跟一天有幾人工時無關；遲到的併進最近的週一
     const first = mondayOnOrAfter(base), byMon = { [first]: [] };
     items.forEach((i) => { const m = i.ship ? maxD(mondayOnOrAfter(i.ship), first) : first; (byMon[m] = byMon[m] || []).push(i); });
+    let seen = '';
     const rounds = Object.keys(byMon).sort().map((mon) => {
       const x = byMon[mon], q = (f) => x.filter(f).reduce((a, i) => a + i.qty, 0), usual = cal.prev(cal.hours(mon) > 0 ? mon : cal.prev(mon)), early = {};
       x.forEach((i) => { if (!i.late && i.due && i.due < usual) early[i.due] = (early[i.due] || 0) + i.qty; });
-      const total = q(() => true);
-      return { mon, late: q((i) => i.late), b2c: q((i) => i.kind === 'b2c'), b2b: q((i) => i.kind === 'b2b'), unissued: q((i) => !i.issued), total, hours: r1(hoursOf(x)), h: hoursOf(x), cls: ['a', 'b', 'c'].map((k) => { const y = x.filter((i) => i.cls === k); return { cls: k, qty: y.reduce((a, i) => a + i.qty, 0), hours: r1(hoursOf(y)) }; }), early: Object.keys(early).sort().map((due) => ({ due, qty: early[due] })) };
+      const total = q(() => true), until = maxD(usual, base), ppl = people(seen, until); seen = until;
+      return { mon, late: q((i) => i.late), b2c: q((i) => i.kind === 'b2c'), b2b: q((i) => i.kind === 'b2b'), unissued: q((i) => !i.issued), total, hours: r1(hoursOf(x)), h: hoursOf(x), until, people: ppl, cls: ['a', 'b', 'c'].map((k) => { const y = x.filter((i) => i.cls === k); return { cls: k, qty: y.reduce((a, i) => a + i.qty, 0), hours: r1(hoursOf(y)) }; }), early: Object.keys(early).sort().map((due) => ({ due, qty: early[due] })) };
     });
     const ty = {}; items.forEach((i) => { const x = ty[i.kindName] = ty[i.kindName] || { kind: i.kindName, cls: i.cls, known: i.known, qty: 0 }; x.qty += i.qty; });
     const types = Object.values(ty).sort((a, b) => a.known - b.known || b.qty - a.qty);
-    return { rounds, types, rates, today, now, stale, at: (b2c && b2c.at) || '', items, todo, deadlines, b2c: B, b2b: C, all, days, warnings,
+    return { rounds, types, rates, perDay: num(s.hours), today, now, stale, at: (b2c && b2c.at) || '', items, todo, deadlines, b2c: B, b2b: C, all, days, warnings,
       windows: Object.values(wins).sort((a, b) => (a.ship < b.ship ? -1 : 1)),
       shipToday: sum((i) => i.kind === 'b2c' && i.issued && i.factory === today),
       speed: { days: last3, b2cAdd: avg3('b2cAdd'), b2cDone: avg3('b2cDone'), b2bAdd: avg3('b2bAdd'), b2bDone: avg3('b2bDone') },
