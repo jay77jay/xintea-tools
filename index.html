@@ -7,7 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
-<script src="load-calc.js?v=2026-12-29-5"></script>
+<script src="load-calc.js?v=2026-12-29-6"></script>
 <style>
   :root { --line:#e3e6ea; --ink:#1d2329; --sub:#66707a; --pri:#2b6cb0; }
   * { box-sizing: border-box; }
@@ -59,7 +59,6 @@
   #loadPanel .tag { display:inline-block; font-size:12px; font-weight:600; border-radius:4px; padding:1px 6px; background:#eef1f4; } #loadPanel .tag.red { background:#d93636; color:#fff; }
   #loadPanel .wrap { overflow-x:auto; }
   #loadPanel .sum { border:1px solid var(--line); border-radius:8px; padding:12px 14px; margin:10px 0; font-size:15px; } #loadPanel .sum strong { display:block; font-size:19px; margin:2px 0; }
-  #loadPanel select { font:inherit; padding:5px 6px; border:1px solid var(--line); border-radius:6px; background:#fff; max-width:100%; }
   #loadPanel table.rd td, #loadPanel table.rd th { text-align:right; } #loadPanel table.rd td:first-child, #loadPanel table.rd th:first-child { text-align:left; } #loadPanel table.rd tr.first td { font-weight:600; background:#f6f7f9; }
   #loadPanel table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums; }
   #loadPanel th, #loadPanel td { padding:6px 8px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; }
@@ -91,7 +90,6 @@
     nav a .short { display:block; }
     #load { width:100%; justify-content:space-between; gap:6px; padding:6px 10px; }
     #load .w { display:none; }
-    #loadPanel select { width:150px; }
     #load { flex-wrap:wrap; } #load .c:first-child { flex:1 0 100%; justify-content:center; }
     #loadPanel table.rd td:first-child { white-space:normal; } #loadPanel table.rd td, #loadPanel table.rd th { padding-left:4px; padding-right:4px; }
     body { padding-bottom:calc(62px + env(safe-area-inset-bottom)); }
@@ -119,7 +117,7 @@
 <script>
 // 整合入口：三個工具原本的網址都照常可用（QR 碼、書籤不用改），這裡用分頁把它們放在一起。
 // 每個分頁第一次點開才載入，之後切換不重新載入（填到一半的資料不會不見）。
-const VERSION = 'xintea-hub-2026-12-29-5';
+const VERSION = 'xintea-hub-2026-12-29-6';
 // 2026-12-08：加「出貨比對」＝公司電腦本機的 shipment.html（start-shipment.bat 開的 localhost:8080），
 // 只有那台電腦能開；手機或別台電腦會是空白，上方黃條說明。第一次在這個分頁裡要再登入一次 Google
 // （嵌在工作台裡的頁面，瀏覽器不跟單獨開的分頁共用登入）。
@@ -235,16 +233,13 @@ function loadRender() {
   btn.innerHTML = `<span class="c"><span>${md(n.mon)}前剩</span><b>${n.total} 盒＝${n.hours} 人工時</b>${n.total ? `<span>每天要</span><b>${ppl(n.people)} 人</b>` : ''}</span>` + chip('B2C', r.b2c) + chip('B2B', r.b2b);
   if (LD.open) loadPanel(r);
 }
-const CLS = { a: '大木盒、精裝、三層、天地盒', b: '中木盒、抽屜、雙層', c: '黃披薩、單層' };
-/** 簡單版：每個週一前還剩幾盒 ÷ 那一類每人工時做幾盒，不猜人力 */
+/** 簡單版：每個週一前還剩幾盒 ÷ 1 小時做幾盒，不猜人力 */
 function roundsHtml(r) {
-  const unk = r.types.filter((t) => !t.known), n = r.rounds[0], near = r.rounds.slice(0, 4), far = r.rounds.slice(4), sum = (k) => far.reduce((a, x) => a + x[k], 0);
+  const n = r.rounds[0], near = r.rounds.slice(0, 4), far = r.rounds.slice(4), sum = (k) => far.reduce((a, x) => a + x[k], 0);
   const early = (x) => x.early.length ? `<br><span class="mut">其中 ${x.early.map((e) => `${e.qty} 盒 ${md(e.due)}前要做完`).join('、')}</span>` : '';
   const row = (x, i) => `<tr class="${i ? '' : 'first'}"><td>${md(x.mon)}前${early(x)}</td><td>${x.b2c}</td><td>${x.b2b}</td><td>${x.total}</td><td>${x.hours}</td><td>${x.people}</td></tr>`;
-  return `<div class="sum">${md(n.mon)}前還剩<strong>${n.total ? `${n.total} 盒，每天要 ${ppl(n.people)} 個人` : '沒有要做的'}</strong>${n.total ? `共 ${n.hours} 人工時，1 個人一天做 ${r.perDay} 小時，等於 ${Math.round(n.h / (r.perDay || 1) * 10) / 10} 個人做一天。從現在到 ${md(n.until)}，平均每天 ${n.people} 個人。<br>` : ''}B2C ${n.b2c} 盒、B2B ${n.b2b} 盒${n.late ? `，<b class="pct red">其中 ${n.late} 盒已經遲到</b>` : ''}
-    <div class="mut" style="margin-top:6px">${n.h ? `平均每人工時 ${Math.round(n.total / n.h * 10) / 10} 盒：<br>` : ''}${n.cls.filter((c) => c.qty).map((c) => `${CLS[c.cls]}：${c.qty} 盒 ÷ ${r.rates[c.cls]} ＝ ${c.hours}`).join('<br>')}</div></div>
+  return `<div class="sum">${md(n.mon)}前還剩<strong>${n.total ? `${n.total} 盒，每天要 ${ppl(n.people)} 個人` : '沒有要做的'}</strong>${n.total ? `${n.total} 盒 ÷ 1 小時 ${r.perHour} 盒 ＝ ${n.hours} 人工時；÷ 1 個人一天 ${r.perDay} 小時，等於 ${Math.round(n.h / (r.perDay || 1) * 10) / 10} 個人做一天。從現在到 ${md(n.until)}，平均每天 ${n.people} 個人。<br>` : ''}B2C ${n.b2c} 盒、B2B ${n.b2b} 盒${n.late ? `，<b class="pct red">其中 ${n.late} 盒已經遲到</b>` : ''}</div>
   ${near.slice(1).filter((x) => ppl(x.people) > ppl(n.people)).slice(0, 1).map((x) => `<div class="warn">後面更趕：到 ${md(x.until)}為止，每天要 ${ppl(x.people)} 個人。</div>`).join('')}
-  ${unk.length ? `<div class="warn">還不知道是哪一類，先用每人工時 ${r.rates.b} 盒算：${unk.map((t) => `${escL(t.kind)} ${t.qty} 盒`).join('、')}。${LD.admin ? '請到最下面「盒型分類和設定」選。' : ''}</div>` : ''}
   <div class="wrap"><table class="rd"><tr><th>哪天前要寄</th><th>B2C 剩</th><th>B2B 剩</th><th>合計</th><th>人工時</th><th>每天幾人</th></tr>${near.map(row).join('')}${far.length ? `<tr><td>更後面</td><td>${sum('b2c')}</td><td>${sum('b2b')}</td><td>${sum('total')}</td><td>${Math.round(sum('h') * 10) / 10}</td><td></td></tr>` : ''}</table></div>
   <div class="mut">「每天幾人」是從現在到那時候，每天平均要幾個人，前面幾週的也一起算。只算目前收到的單，後面幾週還會增加。B2B 照自己的寄出日放進那一週。</div>`;
 }
@@ -263,8 +258,7 @@ function todoHtml(r) {
 }
 function loadPanel(r) {
   const P = $l('loadPanel');
-  if (P.contains(document.activeElement) && /^(INPUT|SELECT)$/.test(document.activeElement.tagName)) return;   // 正在填設定，不要重畫
-  LD.types = r.types;
+  if (P.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;   // 正在填設定，不要重畫
   const s = Object.assign({}, LoadCalc.DEFAULTS, LD.set), b = LD.b2c || {};
   const dayKeys = Object.keys(r.days).filter((d) => d <= r.today).sort().slice(-10).reverse(), v = (d, k) => (r.days[d] || {})[k] || 0;
   const gap = (n) => n > 0 ? `<b class="pct red">+${n}</b>` : String(n);
@@ -279,7 +273,7 @@ function loadPanel(r) {
   ${r.warnings.map((w) => `<div class="warn">${escL(w)}</div>`).join('')}
   ${todoHtml(r)}
   <details data-k="how"><summary>燈號怎麼看</summary><div class="say"><b>紅燈</b>：有盒子過了該寄出的日子還沒做完，做完才會變燈<br><b>綠燈</b>：沒有遲到的（不代表人夠，人數請看「每天要幾個人」）<br><b>灰燈</b>：資料超過 30 分鐘沒更新<br><br>
-    <b>每天要幾個人</b>＝要的人工時 ÷ 一個人到那天為止做得了幾小時（1 天 ${s.hours} 小時，只算工作天）。中間有更急的期限，就照最急的算。<br>1 人工時＝1 個人做 1 小時，能做幾盒看盒型：${CLS.a} ${r.rates.a} 盒；${CLS.b} ${r.rates.b} 盒；${CLS.c} ${r.rates.c} 盒。B2C、B2B 是同一批人做，所以一起算。只算製作，不含包裝和寄出。今天剩下的時間照 9:00～18:00 算。<br>SG 只知道每款做了幾盒、不知道是哪張訂單，所以「遲到」是先把做好的算給最早要寄的訂單後，推算出來的。</div></details>
+    <b>每天要幾個人</b>＝要的人工時 ÷ 一個人到那天為止做得了幾小時（1 天 ${s.hours} 小時，只算工作天）。中間有更急的期限，就照最急的算。<br>1 人工時＝1 個人做 1 小時，平均做 ${r.perHour} 盒，不分盒型。B2C、B2B 是同一批人做，所以一起算。只算製作，不含包裝和寄出。今天剩下的時間照 9:00～18:00 算。<br>SG 只知道每款做了幾盒、不知道是哪張訂單，所以「遲到」是先把做好的算給最早要寄的訂單後，推算出來的。</div></details>
   <details data-k="num"><summary>詳細數字</summary>
   <h3>哪天前要做完</h3><div class="wrap"><table><tr><th>做完期限</th><th>B2C</th><th>還沒開採購單</th><th>B2B</th><th>其中一定要準時</th><th>總共要（人工時）</th><th>一個人做得了（人工時）</th></tr>
   ${r.deadlines.map((d) => `<tr><td>${md(d.due)}</td><td>${d.b2c || ''}</td><td>${d.unissued || ''}</td><td>${d.b2b || ''}</td><td>${d.hard || ''}</td><td>${d.need}</td><td>${d.avail}</td></tr>`).join('') || '<tr><td colspan="7">沒有要做的</td></tr>'}</table></div>
@@ -293,11 +287,8 @@ function loadPanel(r) {
   <h3>每天增加和完成</h3><div class="wrap"><table><tr><th>日期</th><th>B2C 增加</th><th>完成</th><th>差</th><th>B2B 增加</th><th>完成</th><th>差</th></tr>
   ${dayKeys.map((d) => `<tr><td>${md(d)}</td><td>${v(d, 'b2cAdd')}</td><td>${v(d, 'b2cDone')}</td><td>${gap(v(d, 'b2cAdd') - v(d, 'b2cDone'))}</td><td>${v(d, 'b2bAdd')}</td><td>${v(d, 'b2bDone')}</td><td>${gap(v(d, 'b2bAdd') - v(d, 'b2bDone'))}</td></tr>`).join('')}</table></div>
   <div class="mut">差是紅色的＝那天進來的比做完的多。</div>
-  </details><details data-k="set"><summary>盒型分類和設定</summary><div class="wrap"><table><tr><th>還沒做的盒型</th><th>盒數</th><th>算哪一類（每人工時幾盒）</th></tr>
-  ${r.types.map((t, i) => `<tr><td>${escL(t.kind)}${t.known ? '' : ' <span class="tag red">還沒分類</span>'}</td><td>${t.qty}</td><td>${LD.admin ? `<select data-kind="${i}" aria-label="分類">${t.known ? '' : '<option value="">請選</option>'}${['a', 'b', 'c'].map((c) => `<option value="${c}"${t.known && t.cls === c ? ' selected' : ''}>${CLS[c]}（${r.rates[c]}）</option>`).join('')}</select>` : `${CLS[t.cls]}（${r.rates[t.cls]}）`}</td></tr>`).join('')}</table></div>
-  ${LD.admin ? '<div class="mut">選了就會存，大家看到的都會跟著變。</div>' : ''}
-  ${LD.admin ? `<div class="f"><label>一個人一天做幾小時<br><input id="ldHours" type="number" min="0" step="0.5" value="${s.hours}"></label></div><div class="f">${['a', 'b', 'c'].map((c) => `<label>${CLS[c]}<br>每人工時做幾盒<br><input id="ldRate_${c}" type="number" min="1" step="0.5" value="${r.rates[c]}"></label>`).join('')}<button class="btn pri" type="button" data-save>儲存</button></div>
-  <div class="f"><label>單獨改某一天<br><input id="ldDay" type="date"></label><label>那天一個人做幾小時（0＝休假）<br><input id="ldDayH" type="number" min="0" step="0.5"></label><button class="btn" type="button" data-day>加入</button></div>` : `<div>一個人一天算 ${s.hours} 小時。只有管理員可以改。</div>`}
+  </details><details data-k="set"><summary>設定</summary>${LD.admin ? `<div class="f"><label>一個人一天做幾小時<br><input id="ldHours" type="number" min="0" step="0.5" value="${s.hours}"></label><label>1 小時做幾盒<br><input id="ldPer" type="number" min="1" step="0.5" value="${r.perHour}"></label><button class="btn pri" type="button" data-save>儲存</button></div>
+  <div class="f"><label>單獨改某一天<br><input id="ldDay" type="date"></label><label>那天一個人做幾小時（0＝休假）<br><input id="ldDayH" type="number" min="0" step="0.5"></label><button class="btn" type="button" data-day>加入</button></div>` : `<div>一個人一天算 ${s.hours} 小時，1 小時 ${r.perHour} 盒。只有管理員可以改。</div>`}
   ${overKeys.map((d) => `<div class="f"><span>${md(d)}：${over[d] ? '一個人 ' + over[d] + ' 小時' : '休假'}</span>${LD.admin && d in (s.days || {}) ? `<button class="btn" type="button" data-del="${d}">取消</button>` : ''}</div>`).join('')}
   <div class="mut" id="ldMsg"></div></details><div class="ver">${VERSION}</div>`;
   P.querySelectorAll('details').forEach((d) => { d.open = det.includes(d.dataset.k); }); P.scrollTop = scroll;
@@ -313,13 +304,9 @@ const loadClose = () => { LD.open = false; $l('loadBack').classList.remove('on')
 $l('loadBack').addEventListener('click', (e) => {
   const t = e.target, val = (id) => { const x = $l(id).value.trim(), n = Number(x); return x !== '' && Number.isFinite(n) && n >= 0 ? n : null; };
   if (t.id === 'loadBack' || t.dataset.close !== undefined) return loadClose();
-  if (t.dataset.save !== undefined) { const h = val('ldHours'), rates = { a: val('ldRate_a'), b: val('ldRate_b'), c: val('ldRate_c') }; if (h === null || !rates.a || !rates.b || !rates.c) return void ($l('ldMsg').textContent = '小時要填 0 以上的數字，盒數要大於 0'); return loadSave({ hours: h, rates }, '已儲存'); }
+  if (t.dataset.save !== undefined) { const h = val('ldHours'), perHour = val('ldPer'); if (h === null || !perHour) return void ($l('ldMsg').textContent = '小時要填 0 以上的數字，盒數要大於 0'); return loadSave({ hours: h, perHour }, '已儲存'); }
   if (t.dataset.day !== undefined) { const d = $l('ldDay').value, h = val('ldDayH'); if (!d || h === null) return void ($l('ldMsg').textContent = '請選日期，並填那天一個人做幾小時（休假填 0）'); return loadSave({ days: Object.assign({}, LD.set.days, { [d]: h }) }, '已加入'); }
   if (t.dataset.del) { const days = Object.assign({}, LD.set.days); delete days[t.dataset.del]; return loadSave({ days }, '已取消'); }
-});
-$l('loadBack').addEventListener('change', (e) => {
-  const t = LD.types && LD.types[e.target.dataset.kind]; if (!t || !e.target.value) return;
-  loadSave({ kinds: Object.assign({}, LD.set.kinds, { [t.kind]: e.target.value }) }, `已儲存：${t.kind}`);
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && LD.open) loadClose(); });
 function loadWatch(u) {
