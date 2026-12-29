@@ -31,20 +31,22 @@ const pagesOf = (f) => Number(execFileSync('py', ['-3', '-c', 'import sys\nfrom 
 // ---- 假新竹 ----
 const HCT = 'https://apsweb.hct.com.tw/SCTM/';
 function site(cfg) {
-  const st = { unprinted: [...(cfg.unprinted || [])], printed: [...(cfg.printed || [])], prints: [], refused: 0, other: [] };
+  const st = { unprinted: [...(cfg.unprinted || [])], printed: [...(cfg.printed || [])], prints: [], refused: 0, opened: 0, other: [] };
   const html = (b) => ({ status: 200, contentType: 'text/html; charset=utf-8', body: '<!doctype html><meta charset=utf-8>' + b });
   const row = (o, i) => `<tr><td><input type=checkbox id="cb_${i}" data-no="${o.no}"></td><td>HCT${o.no.slice(-6)}</td><td>${o.name}<br>(${o.phone})</td></tr>`;
   st.handle = async (route) => {
     const req = route.request(), u = new URL(req.url()), p = u.pathname.replace('/SCTM/', '');
     if (p === '' || p === 'Default.aspx') return route.fulfill(html(`<iframe id=fr style="width:900px;height:500px"></iframe>
       <script>var url2210='LabV2.aspx',p2210=2;function chgPage(u){document.getElementById('fr').src=u+'?t='+Date.now();}</script>`));
+    if (p === 'slow.js') { await new Promise((ok) => setTimeout(ok, 1200)); return route.fulfill({ status: 200, contentType: 'text/javascript', body: '' }); }
     if (p === 'LabV2.aspx') {
+      if (cfg.race && st.opened++) await new Promise((ok) => setTimeout(ok, 500));   // 第二次開：新頁晚一點才換過來
       const d = u.searchParams.get('d') || cfg.date, y = u.searchParams.get('y') || '0';
       const list = y === '0' ? st.unprinted : st.printed;
       return route.fulfill(html(`<form method=get action="LabV2.aspx"><input id=Date_TxtV2 name=d value="${d}"><input type=hidden name=y value="${y}"><input type=submit id=confirmCondition value=查詢></form>
         <input type=radio name=yet id=YetRdo_0 ${y === '0' ? 'checked' : ''} onclick="location='LabV2.aspx?d=${encodeURIComponent(d)}&y=0'"><label for=YetRdo_0>未列印[${st.unprinted.length}]</label>
         <input type=radio name=yet id=YetRdo_1 ${y === '1' ? 'checked' : ''} onclick="location='LabV2.aspx?d=${encodeURIComponent(d)}&y=1'"><label for=YetRdo_1>已列印[${st.printed.length}]</label>
-        <table>${list.map(row).join('')}</table>
+        ${cfg.race ? '<script src="slow.js"></script>' : ''}<table>${list.map(row).join('')}</table>
         <input type=button value="(P)標籤列印" onclick="const nos=[...document.querySelectorAll('input[type=checkbox]:checked')].map(b=>b.dataset.no);fetch('Report/getFromBuffer.aspx?jobid=J'+Date.now(),{method:'POST',body:nos.join(',')})">`));
     }
     if (p === 'Report/getFromBuffer.aspx') {
@@ -70,8 +72,14 @@ async function run(name, cfg, ords, expect) {
   await ctx.route('https://apsweb.hct.com.tw/**', st.handle);
   const page = await ctx.newPage(); await page.goto(HCT);
   const logs = [], out = path.join(DL, name + '.pdf');
+  if (cfg.race) {   // 剛讀完清單（hctListTexts）→ 標籤頁已經開著
+    await page.evaluate(() => chgPage(url2210));   // eslint-disable-line no-undef
+    await page.frameLocator('#fr').locator('table tr').first().waitFor();
+    page.on('framenavigated', (f) => { if (/LabV2/.test(f.url())) st.swapped = true; });
+  }
+  const onLog = async (m) => { logs.push(m); if (cfg.race && /符合這份物流表/.test(m)) for (let i = 0; i < 40 && !st.swapped; i++) await new Promise((ok) => setTimeout(ok, 50)); };
   const t0 = Date.now(); let res = null, err = null;
-  try { res = await S._test.hctLabels(page, cfg.date, expect, out, async (m) => logs.push(m), ords); } catch (e) { err = e.message; }
+  try { res = await S._test.hctLabels(page, cfg.date, expect, out, onLog, ords); } catch (e) { err = e.message; }
   await browser.close();
   const files = res && res.files ? res.files.map((f) => path.join(DL, f)) : (fs.existsSync(out) ? [out] : []);
   return { st, res, err, logs, secs: Math.round((Date.now() - t0) / 1000), pages: files.reduce((a, f) => a + (fs.existsSync(f) ? pagesOf(f) : 0), 0), files };
@@ -107,6 +115,11 @@ const check = (name, ok, info) => { results.push(!!ok); console.log(`${ok ? '✅
   const D = orders(310, 20261130300000), others = orders(40, 20261130900000);
   r = await run('D', { date: '2026/11/30', unprinted: [...others.slice(0, 20), ...D, ...others.slice(20)] }, D, 310);
   check('D 混了別人的單：只印這份的 310 張（2 批）', !r.err && r.st.prints.reduce((a, b) => a + b, 0) === 310 && r.st.prints.length === 2 && r.st.unprinted.length === 40, `批次 ${JSON.stringify(r.st.prints)} 剩未列印 ${r.st.unprinted.length} err=${r.err}`);
+
+  // E. 2026-12-29：剛讀完清單馬上再開同一頁 → 抓到還沒換掉的舊畫面，換頁瞬間清單變空，報「找不到還沒印的單」
+  const E = orders(2, 20261229400000);
+  r = await run('E', { date: '2026/12/29', unprinted: E, race: true }, E, 2);
+  check('E 重開標籤頁：等新畫面換好才勾，2 張都拿到', !r.err && r.pages === 2 && JSON.stringify(r.st.prints) === '[2]', `err=${r.err}`);
 
   const bad = results.filter((x) => !x).length;
   console.log(bad ? `失敗 ${bad}/${results.length}` : `全部通過 ${results.length}/${results.length}`);
