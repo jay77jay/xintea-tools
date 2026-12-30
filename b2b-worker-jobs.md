@@ -1234,3 +1234,15 @@ Jay：希望一鍵把「心茶 B2C 已經完全入庫」的採購單標示完成
 - `xintea_stage2.py` 不在 git，備份 `xintea_stage2.py.bak_2026-12-29`。
 
 實作狀態：`tests/test-hct-batch.js` 新增情境 E（改前重現同一個錯誤）9/9、`tests/test-stage2-names.js` 改前 4/7 → 7/7；回歸 test-hct 11 個情境、hct-fallback 12、shipdate 19、rethrow 23。test-ocr-early 22/23：S4 的 `rememberVendor is not defined` 是測試沒跟上 shipment.html，跟這次無關。還沒驗證：真的新竹網站。b2b-worker 要重新啟動才生效；`xintea_stage2.py` 不用。
+
+## 39. 出貨頁「下一步」導引：跳日出貨、補單據不用記順序（Jay 2026-12-30，網頁 xintea-ship-2026-12-30-1）
+
+- 起因：12/30 先預做 1/4，隔天還有 12/31 要出，順序、合併、編號規則都要問人。
+- `guideView(jobs, nowMs, today)`：同一個 `心茶MMDD` 算一批，照出廠日排，最上面只講「現在做這個」，其他列在「做完再做」。只看工作紀錄（10 天內、不含試跑），不改流程、不寫資料。
+- 平日還沒有今天出廠日的批次 → 先提醒跑今天的，再做更晚的。晚的那批傳過 SG → 紅字提醒佔庫存。
+- 上一次列印檔有單還沒確認、又不在最新列印檔裡 → 排最前面。
+- `stage2Warn`：同一批還沒確認出貨就按第 2 段，確認視窗多講會合併重新編號；勾「只重傳無庫存」建議先取消。只提醒，不擋。
+- 缺單據數：`match.alerts`（b2c-ship-2026-12-30-3 起）的 `docs`；舊紀錄用「可出貨清單－有出的」。
+- 導引指到的卡片不會被「最近 6 張」擠掉。
+- 限制：在 shipment.html 直接確認出貨的，工作台不知道，會一直寫還沒確認；出廠日過了就收進「之前的批次」。
+- 測試：`tests/test-ship-guide.js`（不連網）。

@@ -58,6 +58,13 @@
   .tag-dry { display:inline-block; background:#f5c518; color:#4a3b00; font-size:12px; padding:1px 8px; border-radius:99px; margin-left:6px; font-weight:600; vertical-align:middle; }
   .tag-dry.hide { display:none; }
   button.dry { background:#c98f00; }
+  /* 2026-12-30：下一步導引 */
+  #guide .now { border-left:5px solid var(--pri); background:#eef5fc; border-radius:8px; padding:10px 12px; margin:8px 0; }
+  #guide .now b.do { display:block; font-size:17px; margin:2px 0 4px; }
+  #guide .then { border-top:1px solid var(--line); padding:8px 2px; font-size:14px; }
+  #guide .tip { font-size:13px; margin-top:4px; white-space:pre-wrap; }
+  #guide .tip.warn { color:var(--bad); font-weight:600; }
+  #guide details li { margin:4px 0; }
   footer.ver { text-align:center; font-size:11px; color:var(--sub); padding:16px 12px 24px; }
   /* 2026-12-28：線上有新版 → 大大的重新整理提醒（捲動也一直在最上面） */
   #newVer { position:sticky; top:0; z-index:60; background:#b3261e; color:#fff; padding:18px 16px; display:flex; gap:14px 20px; align-items:center; justify-content:center; flex-wrap:wrap; box-shadow:0 4px 14px rgba(0,0,0,.3); }
@@ -86,6 +93,25 @@
   </div>
 
   <section id="v-ship">
+    <div class="card hide" id="guide">
+      <h2>👉 下一步</h2>
+      <div id="guideBox"></div>
+      <details class="sub"><summary>跳日出貨、補單據要怎麼做</summary>
+        <b>一次有兩個出廠日（例如今天的還沒出，先預做下週一）</b>
+        <ol><li>出廠日早的先做完：第 1 段 → 第 2 段 → 送印 → 核對 → 確認出貨。</li>
+        <li>再回來做晚的那批。中間停著沒關係，資料都在，不會混在一起。</li>
+        <li>第 1 段的「最早可出廠日」一定要選對，兩個出廠日分開跑。</li>
+        <li>缺貨的單照出廠日自動分開，不用自己搬檔案。</li></ol>
+        <b>心茶用 LINE 補單據</b>
+        <ol><li>PDF 放進那批的資料夾「心茶MMDD」最外層，不用再上傳 Drive。</li>
+        <li>檔名要有「託運單」（超商再加 711、全家）；明細要有「明細」，或用「訂單」結尾。只有單號的檔名、照片都讀不到。</li>
+        <li>明細和託運單都要有，再跑一次那批的第 2 段。</li></ol>
+        <b>重跑第 2 段，跟已經做好的合在一起嗎？</b>
+        <ol><li>還沒按「確認出貨」：會合併，從 #1 重新編號，之前印的要作廢。</li>
+        <li>已經確認出貨：只出新的單，序號接著編，印好的不用動。</li>
+        <li>有追加新單或只重傳無庫存：先把上一次的送印、確認出貨，不然上一次的單不會出現在新的列印檔裡。</li></ol>
+      </details>
+    </div>
     <div class="card" id="card1">
       <h2>① 收到心茶通知 → 出貨開始<span id="dryTag1" class="tag-dry hide">試跑模式</span></h2>
       <div class="row" style="margin-bottom:10px">
@@ -164,7 +190,7 @@ const firebaseConfig = {
   messagingSenderId: "175590672953",
   appId: "1:175590672953:web:6304ddce7b45b191529be8"
 };
-const VERSION = 'xintea-ship-2026-12-28-2';
+const VERSION = 'xintea-ship-2026-12-30-1';
 firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth(), db = firebase.firestore();
 const COL = 'xintea_b2b_jobs';
@@ -299,6 +325,102 @@ function runningBlock(runs, label, dry) {
   return !dry && runs.some((j) => (j.label || '') === label && (j.status === 'queued' || j.status === 'running')) ? `${label ? '「' + label + '」' : '出貨'}已經在運行了，不用再按一次` : '';
 }
 /* ---- end P1 UX ---- */
+/* ---- 下一步導引（純函式，2026-12-30，tests/test-ship-guide.js 會測）----
+   同一個資料夾（心茶MMDD）算一批，照出廠日排。每批只講一件要做的事；只看工作紀錄，不改任何流程。
+   回傳 { now, then:[…], old:[…] }，每筆 { mmdd, shipDate, key, act, tips:[{text, warn}], btn, jobId } */
+function guideView(jobs, nowMs, today) {
+  const since = nowMs - 10 * 86400e3, asc = (a, b) => String(a.createdAt).localeCompare(String(b.createdAt));
+  const real = (jobs || []).filter((j) => !j.dryRun && Date.parse(j.createdAt) >= since).sort(asc);
+  const busy = (j) => j.status === 'queued' || j.status === 'running';
+  const res = (j) => j.result || j.partial || {};
+  const folder = (j) => (/^\d{4}$/.test(res(j).mmdd || '') ? res(j).mmdd : j.mmdd);
+  const slash = (d) => d.slice(5).replace('-', '/');
+  const kid = (j, type) => real.filter((k) => k.type === type && k.parent === j.id).pop();
+  const checked = (j) => ((res(j).shipment || {}).match || {}).checkedOrders || [];
+  const batches = {};
+  for (const j of real) {
+    if ((j.type !== 'b2cStart' && j.type !== 'b2cShip') || j.only || j.status === 'cancelled') continue;
+    const f = folder(j); if (!f) continue;
+    const b = batches[f] = batches[f] || { mmdd: f, starts: [], ships: [] };
+    (j.type === 'b2cStart' ? b.starts : b.ships).push(j);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(res(j).shipDate || '')) b.shipDate = res(j).shipDate;
+  }
+  const one = (b) => {
+    const start = b.starts[b.starts.length - 1], ship = b.ships[b.ships.length - 1];
+    const okStart = b.starts.filter((j) => j.status === 'done').pop();
+    if (!b.shipDate) b.shipDate = (start && start.shipFrom) || today;
+    const o = { mmdd: b.mmdd, shipDate: b.shipDate, tips: [] };
+    const tip = (text, warn) => o.tips.push({ text, warn: !!warn });
+    const set = (key, act, btn, jobId) => Object.assign(o, { key, act, btn, jobId });
+    for (const j of [ship, start]) if (j && busy(j)) {
+      return j.ask ? set('ask', '工作程式停下來等你回答', '去回答', j.id) : set('run', `第 ${j.type === 'b2cShip' ? 2 : 1} 段執行中，等它跑完`, '看進度', j.id);
+    }
+    const done = b.ships.filter((j) => j.status === 'done' && res(j).printPlan);
+    const last = done[done.length - 1];
+    const confirmed = (j) => { const c = kid(j, 'b2cConfirm'); return !!c && c.status === 'done'; };
+    const out = new Set(done.filter(confirmed).flatMap(checked));
+    // 還沒確認出貨、而且最後一次的列印檔裡也沒有的單：重跑變成新的一批時會這樣，最容易漏出
+    const lost = done.filter((j) => j !== last && !confirmed(j)).map((j) => ({ j, orders: checked(j).filter((x) => !out.has(x) && !checked(last).includes(x)) })).filter((x) => x.orders.length).pop();
+    const m = last ? ((res(last).shipment || {}).match || {}) : {};
+    const docs = m.alerts ? (m.alerts.find((g) => g.key === 'docs') || { orders: [] }).orders : null;
+    const all = (res(last || {}).shipment || {}).orderListCount;
+    const miss = !last ? 0 : docs ? docs.length : Math.max(0, (all || 0) - (m.checked || 0));   // 舊紀錄沒有分類 → 可出貨清單減掉有出的
+    const lack = () => { if (miss) tip(`有 ${miss} 單${docs ? '缺單據' : '這次沒出（多半缺單據）'}：收到後把 PDF 放進 心茶${b.mmdd}，再跑一次這批的第 2 段。`); };
+    if (lost) {
+      set('lost', `先處理上一次的列印檔：有 ${lost.orders.length} 單還沒確認出貨`, '看那張卡片', lost.j.id);
+      tip('這幾單不在最新的列印檔裡，漏掉就不會出貨。', true);
+      return o;
+    }
+    if (last && !confirmed(last) && checked(last).length) {
+      const pr = kid(last, 'b2cPrint'), cf = kid(last, 'b2cConfirm'), n = checked(last).length;
+      if (pr && busy(pr)) set('run', '送印中，等它印完', '看進度', last.id);
+      else if (cf && busy(cf)) set('run', '確認出貨執行中', '看進度', last.id);
+      else if (cf && cf.status === 'error') set('fix', '確認出貨沒有成功，看紅字原因', '看卡片', last.id);
+      else if (pr && pr.status === 'error') set('fix', '有檔案沒印成功 → 按「補印失敗的檔」', '看卡片', last.id);
+      else if (pr && pr.status === 'done') { set('confirm', `核對 ${n} 單，沒問題就按「確認出貨」`, '去確認出貨', last.id); lack(); if (miss) tip('先確認出貨再補跑，補的單會接著編號，印好的不用動。'); }
+      else {
+        set('print', `列印檔做好了（${n} 單）→ 送印`, '去送印', last.id); lack();
+        if (miss) tip('單據還沒到也可以先送印。還沒確認出貨就重跑，會合併、從 #1 重新編號，印好的要作廢。');
+      }
+      if (b.starts.some((j) => j.createdAt > last.createdAt && j.status === 'done')) tip('這批後來又跑過第 1 段（有追加的單）。先把這次的送印、確認出貨，再跑第 2 段，不然這次的單不會在新的列印檔裡。', true);
+      return o;
+    }
+    // 第 2 段最後一次沒跑完
+    if (ship && ship !== last && !(okStart && okStart.createdAt > ship.createdAt)) return set('fix', '第 2 段沒有跑完，看紅字原因', '看卡片', ship.id);
+    if (okStart && (!last || okStart.createdAt > last.createdAt)) {
+      set('ship', '同仁做完、SG 已接收 → 開始第 2 段', '幫我選好這批', okStart.id);
+      tip('先看 SG 有沒有剛補到的貨，有就先接收，缺貨的單才出得去。');
+      return o;
+    }
+    if (start && start.status === 'error') return set('fix', '第 1 段沒有跑完，看紅字原因', '看卡片', start.id);
+    if (!last) return null;
+    if (miss) { set('docs', `還有 ${miss} 單${docs ? '等單據' : '沒出（多半缺單據）'}，收到再補跑第 2 段`, '幫我選好這批', (okStart || {}).id); tip(`PDF 放進 心茶${b.mmdd}，檔名要有「託運單」「明細」。會接著編號，印好的不用動。`); return o; }
+    return null;
+  };
+  const list = Object.values(batches).map((b) => ({ b, o: one(b) }));
+  const act = list.map((x) => x.o).filter(Boolean).sort((a, b) => (a.key === 'docs') - (b.key === 'docs') || a.shipDate.localeCompare(b.shipDate));
+  const old = act.filter((o) => o.shipDate < today && o.key !== 'run' && o.key !== 'ask'), cur = act.filter((o) => !old.includes(o));
+  // 今天的還沒跑、手上卻有更晚的批次 → 先跑今天的（平日才提醒；心茶今天沒有單就直接做下一批）
+  const wd = new Date(today + 'T00:00:00Z').getUTCDay();
+  const hasToday = list.some((x) => x.b.shipDate === today) || real.some((j) => j.type === 'b2cStart' && !j.only && busy(j));
+  if (!hasToday && wd >= 1 && wd <= 5 && (!cur.length || cur[0].shipDate > today)) {
+    const o = { mmdd: '', shipDate: today, key: 'start', act: `心茶通知今天的單了 → 按「出貨開始」，最早可出廠日選 ${slash(today)}`, btn: '去出貨開始', tips: [] };
+    if (cur.length) o.tips.push({ text: `先出今天的，再回來做 ${slash(cur[0].shipDate)} 那批（那批的資料都在，不會混在一起）。今天沒有單，就直接做下面那批。`, warn: false });
+    cur.unshift(o);
+  }
+  // 晚的那批已經傳過 SG：會先佔庫存，早的可能因此缺貨
+  const early = cur[0], late = early && (early.key === 'start' || early.key === 'ship') && list.find((x) => x.b.shipDate > early.shipDate && x.b.ships.some((j) => res(j).uploads));
+  if (late) early.tips.push({ text: `${slash(late.b.shipDate)} 的單已經在 SG 建好，佔著庫存。這批如果缺貨，先接收補到的貨；不要自己刪 SG 的單，截圖給 Jay。`, warn: true });
+  return { now: cur[0] || null, then: cur.slice(1), old };
+}
+/** 按第 2 段前，同一批上次的列印檔還沒確認出貨 → 要多講的話；沒有就空字串 */
+function stage2Warn(jobs, nowMs, today, mmdd, retryOnly) {
+  const g = guideView(jobs, nowMs, today), o = [g.now, ...g.then, ...g.old].find((x) => x && x.mmdd === mmdd && ['print', 'confirm', 'lost'].includes(x.key));
+  if (!o) return '';
+  return retryOnly ? '🛑 這批上一次的列印檔還沒確認出貨。\n只重傳無庫存會變成新的一批，上一次的單不會在新的列印檔裡。\n建議先按取消，把上一次的送印、確認出貨。'
+    : '⚠ 這批上一次的列印檔還沒確認出貨。\n・只是補單據：可以繼續，會合併、從 #1 重新編號，之前印的要作廢。\n・有追加的新單：先按取消，把上一次的送印、確認出貨再跑，不然上一次的單不會在新的列印檔裡。';
+}
+/* ---- end guideView ---- */
 const STEP_ICON = { todo: '⬜', run: '🔵', ok: '✅', warn: '⚠️', fail: '❌', skip: '➖', static: '' };
 function stepBar(cells, numbered) {
   const chips = cells.map((c, i) => `<li class="st-${c.state}"${c.note ? ` title="${esc(c.note)}"` : ''}>${STEP_ICON[c.state] || ''}${numbered ? (i + 1) + '. ' : ' '}${esc(c.name)}</li>`).join('');
@@ -469,6 +591,7 @@ function refreshWorker() {
   if (changed) { updateActions(); if (lastJobs.length) renderJobs(); }
 }
 setInterval(refreshWorker, 30e3);
+setInterval(() => { if (user && lastJobs.length) renderGuide(); }, 5 * 60e3);   // 分頁開過夜，「今天」會變
 $('saveSettings').onclick = async () => {
   const admins = $('admins').value.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
   if (!admins.length) return alert('至少要有一位管理者');
@@ -557,7 +680,8 @@ $('start2').onclick = async () => {
   const e2 = fieldErrors({ mmdd, useMmdd: !pick });
   if (e2.mmdd) { updateActions(); return alert(e2.mmdd); }
   const what = dry ? '只檢查，不會入庫、不會上傳。' : retryOnly ? '會在 SG 入庫，然後只重傳無庫存資料夾裡的單（不傳新的 SG出），當成新的一批。' : '會在 SG 入庫、上傳 SG出，請確認同仁已經接收採購單。';
-  if (!confirm(`${dry ? '【試跑】' : ''}開始第 2 段${retryOnly ? '（只重傳無庫存）' : ''}？\n${pick ? pick.text : '心茶' + mmdd + '（進階：直接打的 MMDD）'}\n\n${what}`)) return;
+  const warn2 = dry ? '' : stage2Warn(lastJobs, Date.now(), todayTW(), mmdd, retryOnly);
+  if (!confirm(`${dry ? '【試跑】' : ''}開始第 2 段${retryOnly ? '（只重傳無庫存）' : ''}？\n${pick ? pick.text : '心茶' + mmdd + '（進階：直接打的 MMDD）'}\n\n${what}${warn2 ? '\n\n' + warn2 : ''}`)) return;
   if (await sendMain(2, () => addJob(Object.assign({ type: 'b2cShip', mmdd, dryRun: dry, retryOnly }, pick ? { parent: pick.id } : {})))) $('retry2').checked = false;
 };
 window.rerunGiftbox = async (id) => {
@@ -681,12 +805,31 @@ function statusPill(j) {
   const m = { queued: ['排隊中', ''], running: ['執行中', 'warn'], done: ['完成', 'ok'], error: ['失敗', 'bad'] }[j.status] || [j.status, ''];
   return `<span class="pill ${m[1]}">${m[0]}</span>`;
 }
+let guideKeep = new Set();   // 導引指到的卡片：不會被「只顯示最近 6 張」擠掉
+function renderGuide() {
+  $('guide').classList.toggle('hide', !user);
+  if (!user) return;
+  const g = guideView(lastJobs, Date.now(), todayTW()), all = [g.now, ...g.then, ...g.old].filter(Boolean);
+  guideKeep = new Set(all.map((o) => o.jobId).filter(Boolean));
+  const name = (o) => `出廠日 ${esc(o.shipDate.slice(5).replace('-', '/'))}${o.mmdd ? `（心茶${esc(o.mmdd)}）` : ''}`;
+  const go = (o) => o.key === 'start' ? `guideGo('card1')` : o.key === 'ship' || o.key === 'docs' ? `guidePick('${esc(o.jobId || '')}')` : `guideGo('job_${esc(o.jobId)}')`;
+  const tips = (o) => o.tips.map((t) => `<div class="tip${t.warn ? ' warn' : ''}">${t.warn ? '⚠ ' : '・'}${esc(t.text)}</div>`).join('');
+  const line = (o) => `<div class="then"><div class="row" style="justify-content:space-between"><span><b>${name(o)}</b>　${esc(o.act)}</span><button class="sec" onclick="${go(o)}">${esc(o.btn)}</button></div>${tips(o)}</div>`;
+  $('guideBox').innerHTML = (g.now ? `<div class="now"><span class="sub">現在做這個　${name(g.now)}</span><b class="do">${esc(g.now.act)}</b><button onclick="${go(g.now)}">${esc(g.now.btn)}</button>${tips(g.now)}</div>` : '<div class="note">✅ 目前沒有要做的，等心茶通知。</div>')
+    + (g.then.length ? '<div class="sub" style="margin-top:8px">做完再做：</div>' + g.then.map(line).join('') : '')
+    + (g.old.length ? `<details class="sub"><summary>之前的批次還有 ${g.old.length} 筆沒收尾（在出貨比對頁確認過的可以不用理）</summary>${g.old.map(line).join('')}</details>` : '');
+}
+window.guideGo = (id) => { const el = $(id) || $('jobs'); el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+window.guidePick = (id) => {   // 只幫忙選好，不會送出
+  if ([...$('run1').options].some((x) => x.value === id)) { $('run1').value = id; $('retry2').checked = false; updateActions(); }
+  guideGo('card2');
+};
 function renderJobs() {
-  renderLive();
+  renderLive(); renderGuide();
   children = {};
   for (const j of lastJobs) if (j.parent) (children[j.parent] = children[j.parent] || []).push(j);
   fillRun1();
-  const top = lastJobs.filter((j) => j.type === 'b2cStart' || j.type === 'b2cShip' || j.type === 'b2cOcr').sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 6);
+  const top = lastJobs.filter((j) => j.type === 'b2cStart' || j.type === 'b2cShip' || j.type === 'b2cOcr').sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).filter((j, i) => i < 6 || guideKeep.has(j.id));
   $('jobs').innerHTML = top.map((j) => j.type === 'b2cStart' ? renderStart(j) : j.type === 'b2cOcr' ? renderOcr(j) : renderShip(j)).join('') || '<div class="card sub">還沒有紀錄</div>';
 }
 function renderAsk(j) {
@@ -702,7 +845,7 @@ function renderAsk(j) {
 const stepIcon = (v) => !v ? '' : v.ok ? '✅' : '⚠';
 function renderStart(j) {
   const r = j.result || j.partial || {}; const st = r.steps || {};
-  let h = `<div class="card${j.dryRun ? ' dry' : ''}"><div class="row" style="justify-content:space-between"><b>① ${j.only === 'giftbox' ? '重跑禮盒＋採購單' : j.only === 'hct' ? '補上傳新竹' : '出貨開始'} 心茶${esc(r.mmdd || j.mmdd || '')}${j.label ? '（' + esc(j.label) + '）' : ''}${r.shipDate ? ' → 出廠日 ' + esc(r.shipDate.slice(5).replace('-', '/')) : (j.shipFrom && (j.shipFrom !== j.shipTo || md(j.shipFrom) !== j.mmdd) ? '（出廠日 ' + esc(j.shipFrom.slice(5).replace('-', '/')) + (j.shipTo !== j.shipFrom ? '～' + esc(j.shipTo.slice(5).replace('-', '/')) : '') + '）' : '')}${j.dryRun ? '<span class="tag-dry">試跑模式</span>' : ''}</b>${statusPill(j)}</div>
+  let h = `<div id="job_${esc(j.id)}" style="scroll-margin-top:70px" class="card${j.dryRun ? ' dry' : ''}"><div class="row" style="justify-content:space-between"><b>① ${j.only === 'giftbox' ? '重跑禮盒＋採購單' : j.only === 'hct' ? '補上傳新竹' : '出貨開始'} 心茶${esc(r.mmdd || j.mmdd || '')}${j.label ? '（' + esc(j.label) + '）' : ''}${r.shipDate ? ' → 出廠日 ' + esc(r.shipDate.slice(5).replace('-', '/')) : (j.shipFrom && (j.shipFrom !== j.shipTo || md(j.shipFrom) !== j.mmdd) ? '（出廠日 ' + esc(j.shipFrom.slice(5).replace('-', '/')) + (j.shipTo !== j.shipFrom ? '～' + esc(j.shipTo.slice(5).replace('-', '/')) : '') + '）' : '')}${j.dryRun ? '<span class="tag-dry">試跑模式</span>' : ''}</b>${statusPill(j)}</div>
     <div class="sub">${esc(tw(j.createdAt))}　${esc(j.by || '')}　${esc(r.step || '')}</div>`;
   if (j.error) h += `<div class="note bad">❌ ${esc(j.error)}</div>`;
   h += renderAsk(j);
@@ -782,7 +925,7 @@ function renderShip(j) {
   const r = j.result || j.partial || {};
   const kids = (children[j.id] || []).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
   const printJob = kids.filter((k) => k.type === 'b2cPrint').pop(), confJob = kids.filter((k) => k.type === 'b2cConfirm').pop();
-  let h = `<div class="card${j.dryRun ? ' dry' : ''}"><div class="row" style="justify-content:space-between"><b>② 第 2 段 心茶${esc(r.mmdd || j.mmdd)}${r.shipDate ? ' → 出廠日 ' + esc(r.shipDate.slice(5).replace('-', '/')) : ''}${j.retryOnly ? '（只重傳無庫存）' : ''}${j.dryRun ? '<span class="tag-dry">試跑模式</span>' : ''}</b>${statusPill(j)}</div>
+  let h = `<div id="job_${esc(j.id)}" style="scroll-margin-top:70px" class="card${j.dryRun ? ' dry' : ''}"><div class="row" style="justify-content:space-between"><b>② 第 2 段 心茶${esc(r.mmdd || j.mmdd)}${r.shipDate ? ' → 出廠日 ' + esc(r.shipDate.slice(5).replace('-', '/')) : ''}${j.retryOnly ? '（只重傳無庫存）' : ''}${j.dryRun ? '<span class="tag-dry">試跑模式</span>' : ''}</b>${statusPill(j)}</div>
     <div class="sub">${esc(tw(j.createdAt))}　${esc(j.by || '')}　${esc(r.step || '')}</div>`;
   if (j.error) h += `<div class="note bad">❌ ${esc(j.error)}</div>`;
   h += renderAsk(j);   // 2026-12-17：第 2 段也會問（SG 缺品項要不要建成小物件）
@@ -805,7 +948,7 @@ function renderShip(j) {
     if (s.match) {
       h += `<div>出貨 <b>${s.match.checked}</b> 單：${esc((s.match.checkedOrders || []).join('、'))}</div>`;
       if (s.autoTicked && s.autoTicked.length) h += `<div class="sub">依規則自動勾選（自建宅配缺明細）：${esc(s.autoTicked.join('、'))}</div>`;
-      if (s.match.unchecked.length) h += `<div class="sub">沒勾選：${esc(s.match.unchecked.join('、'))}</div>`;
+      if (s.match.unchecked.length && !s.match.alerts) h += `<div class="sub">沒勾選：${esc(s.match.unchecked.join('、'))}</div>`;
       if (s.unmatched) h += `<div class="sub">待人工比對池還有 ${s.unmatched} 筆</div>`;
       if (s.match.notes.length) h += s.match.notes.map((n) => `<div class="note">${esc(n)}</div>`).join('');
     }

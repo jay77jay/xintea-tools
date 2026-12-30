@@ -35,7 +35,7 @@ const FAKE = `(() => { const jobs = window.JOBS = [], subs = []; window.DELAY = 
   mode = 'down'; check('沒網路：不提醒、不出錯', !(await again()) && !errs.length, errs.join());
   check('同一天第 10 版比第 9 版新', await p.evaluate(() => verNewer('xintea-ship-2026-12-28-10', 'xintea-ship-2026-12-28-9') && !verNewer('xintea-ship-2026-12-28-9', 'xintea-ship-2026-12-28-10')));
   mode = 'new'; await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await p.waitForTimeout(400);
-  check('有新版、切回分頁就提醒，寫出兩個版本', await vis() && /28-99/.test(await p.innerText('#newVer')), await p.innerText('#newVer'));
+  check('有新版、切回分頁就提醒，寫出兩個版本', await vis() && (await p.innerText('#newVer')).includes(ymd.slice(-2) + '-99'), await p.innerText('#newVer'));
   check('只提醒：沒有自動重整、按鈕照舊能按', loads === 1 && !(await p.locator('#start1').isDisabled()));
   await p.evaluate(() => { document.body.style.minHeight = '3000px'; scrollTo(0, 900); }); await p.waitForTimeout(100);
   const bx = await p.locator('#newVer').boundingBox(); check('捲下去還在最上面、夠大', Math.abs(bx.y) < 1 && bx.height >= 70, JSON.stringify(bx));
