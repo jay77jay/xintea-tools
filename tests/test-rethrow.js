@@ -11,6 +11,7 @@ process.env.PATH = path.join(TMP, 'bin') + ':' + process.env.PATH;
 const DL = path.join(TMP, 'DL');
 
 let src = fs.readFileSync(path.join(SRC_DIR, 'b2c-start.js'), 'utf8');
+{ const c = path.join(SRC_DIR, 'b2c-change.js'); if (fs.existsSync(c)) fs.copyFileSync(c, path.join(TMP, 'b2c-change.js')); }   // 第 40 節
 src = src.replace(/const DL = '.*?';/, `const DL = ${JSON.stringify(DL)};`).replace(/const SCRIPT_DIR = '.*?';/, `const SCRIPT_DIR = ${JSON.stringify(TMP)};`);
 fs.writeFileSync(path.join(TMP, 'b2c-start.under-test.js'), src);
 
