@@ -1034,8 +1034,9 @@
 //                        忽略原因下拉選單、紅框警示掃描全部歷史快照
 // v1.0.0：初始版本（新增/異動/刪除/結案判斷、均茂排除、SG採購單匯出、全品項健康檢查）
 // ============================================================
-const APP_VERSION = 'v1.24.1';
-const APP_VERSION_DATE = '2026-12-24';
+// v1.24.2：下載備份檔可直接存進「EZFUN備份／心茶禮盒」（共用 ezBackup），計算邏輯與資料都沒改
+const APP_VERSION = 'v1.24.2';
+const APP_VERSION_DATE = '2026-12-31';
 console.log(`心茶 出貨 禮盒製作每日增加數 ${APP_VERSION}（${APP_VERSION_DATE}）`);
 
 const STORAGE_KEY = 'xincha-giftbox-snapshots';
@@ -4093,6 +4094,66 @@ document.getElementById('toggle-compact-btn').addEventListener('click', () => {
   render();
 });
 
+/* ===== ezBackup v1：備份直接存進「EZFUN備份」資料夾（各工具共用同一份，正本在 D:\AI Design Project\ezbackup.js，要改先改正本再貼回各工具） =====
+   同一個網址底下的工具只要選一次資料夾，各自存進自己的子資料夾。存不進去一定改用一般下載，並說明原因。
+   ezBackup.save(子資料夾, 檔名, 內容, {quiet}) → {ok, dir, where}；quiet＝不跳視窗問（自動備份、刪除前備份用） */
+const ezBackup = (() => {
+  const ROOT = 'EZFUN備份', PLAIN = 'ezbackup_plain'; let mem = null;
+  const open = () => new Promise((res, rej) => { const q = indexedDB.open('ezfun_backup', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+  const kv = async (mode, fn) => { const d = await open(); try{ return await new Promise((res, rej) => { const tx = d.transaction('kv', mode), q = fn(tx.objectStore('kv')); tx.oncomplete = () => res(q.result); tx.onerror = tx.onabort = () => rej(tx.error); }); } finally { d.close(); } };
+  const can = () => !!window.showDirectoryPicker;
+  const plain = v => { try{ if(v === undefined) return localStorage.getItem(PLAIN) === '1'; v ? localStorage.setItem(PLAIN, '1') : localStorage.removeItem(PLAIN); }catch(e){} return false; };
+  const get = async () => { try{ return await kv('readonly', s => s.get('dir')) || mem; }catch(e){ return mem; } };
+  /** 選資料夾；按取消回傳 null，瀏覽器不給用會丟出錯誤 */
+  async function pick(){
+    let h; try{ h = await showDirectoryPicker({id:'ezbackup', mode:'readwrite'}); }catch(e){ if(e.name === 'AbortError') return null; throw e; }
+    if(h.name !== ROOT && !confirm(`你選的是「${h.name}」，不是「${ROOT}」。\n\n備份會存在「${h.name}」裡面，確定要用這個資料夾嗎？`)) return null;
+    mem = h; plain(false); try{ await kv('readwrite', s => s.put(h, 'dir')); }catch(e){ console.warn('ezBackup 記不住資料夾，下次開啟要重選', e); }
+    return h;
+  }
+  function ask(sub){ return new Promise(res => {
+    const d = document.createElement('dialog'); d.className = 'ezbk'; d.style.cssText = 'max-width:520px;border:0;border-radius:10px;padding:20px;font-size:15px;line-height:1.7;color:#222;background:#fff;box-shadow:0 8px 40px rgba(0,0,0,.3)';
+    d.innerHTML = `<div style="font-size:18px;font-weight:700;margin-bottom:6px">備份要存到哪裡？</div><div>選一次「${ROOT}」資料夾，以後按備份就直接存進去，這個工具會放在裡面的「<b></b>」。</div>
+      <div style="margin:10px 0;padding:10px;background:#f3f6fa;border-radius:6px">左邊點 <b>Google 雲端硬碟 (G:)</b> → 我的雲端硬碟 → 點一下 <b>${ROOT}</b> → 按「選擇資料夾」。<br>Chrome 問能不能編輯檔案時，按<b>允許</b>。</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" data-v="pick" style="background:#1f5fbf;color:#fff">📂 選資料夾</button><button type="button" data-v="plain" style="background:#eee;color:#222">不用，照舊下載就好</button><button type="button" data-v="" style="background:#eee;color:#222">取消</button></div>`;
+    d.querySelector('b').textContent = sub; d.querySelectorAll('button').forEach(b => { b.style.cssText += ';border:0;border-radius:6px;padding:9px 14px;font-size:15px;cursor:pointer;width:auto;margin:0'; b.onclick = () => { d.close(); d.remove(); res(b.dataset.v); }; });
+    d.addEventListener('cancel', () => { d.remove(); res(''); }); document.body.appendChild(d); d.showModal(); }); }
+  function say(txt, btn){
+    document.querySelectorAll('.ezbk-say').forEach(x => x.remove()); const d = document.createElement('div'); d.className = 'ezbk-say';
+    d.style.cssText = 'position:fixed;left:50%;bottom:70px;transform:translateX(-50%);z-index:2147483000;background:#1f2937;color:#fff;border-radius:8px;padding:10px 14px;font-size:15px;line-height:1.5;max-width:90vw;box-shadow:0 4px 20px rgba(0,0,0,.35)';
+    const t = document.createElement('span'); t.textContent = txt; d.appendChild(t);
+    if(can()){ const b = document.createElement('button'); b.type = 'button'; b.textContent = btn; b.style.cssText = 'margin-left:12px;background:#fff;color:#1f2937;border:0;border-radius:5px;padding:4px 10px;font-size:14px;cursor:pointer;width:auto'; b.onclick = async () => { try{ const h = await pick(); if(h) say(`以後備份會存到「${h.name}」`, '換資料夾'); }catch(e){ alert('這個資料夾不能用，請換一個。\n' + e.message); } }; d.appendChild(b); }
+    document.body.appendChild(d); setTimeout(() => d.remove(), 9000);
+  }
+  function download(name, blob){ const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+  async function write(root, sub, name, blob){
+    const o = {mode:'readwrite'}; if(await root.queryPermission(o) !== 'granted' && await root.requestPermission(o) !== 'granted') throw new Error('沒有允許存到這個資料夾');
+    const dir = await root.getDirectoryHandle(sub, {create:true}); let n = name, had = true;
+    try{ await dir.getFileHandle(n); }catch(e){ if(e.name !== 'NotFoundError') throw e; had = false; }
+    if(had){ const t = new Date(), i = n.lastIndexOf('.'); n = `${n.slice(0, i)}_${[t.getHours(), t.getMinutes(), t.getSeconds()].map(x => String(x).padStart(2, '0')).join('')}${n.slice(i)}`; }   // 同名的不蓋掉
+    const f = await dir.getFileHandle(n, {create:true});
+    try{ const w = await f.createWritable(); await w.write(blob); await w.close(); if((await f.getFile()).size !== blob.size) throw new Error('檔案沒有寫完整'); }
+    catch(e){ try{ await dir.removeEntry(n); }catch(x){} throw e; }
+    return n;
+  }
+  async function save(sub, name, data, opt = {}){
+    const blob = data instanceof Blob ? data : new Blob([data], {type:'application/json'}); let h = null, why = '';
+    name = name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_');
+    if(can()){
+      h = await get();
+      if(!h && !opt.quiet && !plain()){
+        const v = await ask(sub); if(!v) return {ok:false};
+        if(v === 'plain') plain(true); else { try{ h = await pick(); if(!h){ say('還沒備份：沒有選資料夾', '選資料夾'); return {ok:false}; } }catch(e){ why = e.message; } }
+      }
+      if(h){ try{ const n = await write(h, sub, name, blob), where = `${h.name}／${sub}`; say(`✓ 已備份到「${where}」：${n}`, '換資料夾'); return {ok:true, dir:true, where, name:n}; }
+        catch(e){ console.warn('ezBackup', e); why = e.name === 'NotFoundError' ? '找不到這個資料夾（可能搬走了，或雲端硬碟沒開）' : e.message; } }
+    }
+    download(name, blob); if(why && !opt.quiet) alert(`沒辦法直接存進資料夾，改用一般下載，檔案在瀏覽器的下載資料夾。\n\n原因：${why}`);
+    say(`備份檔已下載到瀏覽器的下載資料夾${why ? '（沒有存進備份資料夾）' : ''}`, h ? '換資料夾' : '改存固定資料夾'); return {ok:true, dir:false, where:'瀏覽器的下載資料夾', name};
+  }
+  return {save, pick};
+})();
+/* ===== ezBackup 結束 ===== */
 // ---------- Backup / Restore ----------
 document.getElementById('backup-btn').addEventListener('click', () => {
   const payload = {
@@ -4112,13 +4173,7 @@ document.getElementById('backup-btn').addEventListener('click', () => {
     matStock,
     matStockLog
   };
-  const blob = new Blob([JSON.stringify(payload, null, 2)], {type:'application/json'});
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `心茶禮盒工具備份_${todayStr()}.json`;
-  a.click();
-  URL.revokeObjectURL(url);
+  ezBackup.save('心茶禮盒', `心茶禮盒工具備份_${todayStr()}.json`, JSON.stringify(payload, null, 2));
 });
 
 function showBackupMsg(text, type){
