@@ -13,7 +13,7 @@ const DL = path.join(TMP, 'DL'); fs.mkdirSync(DL, { recursive: true });
 
 // ---- 載入 b2c-start.js（DL、SCRIPT_DIR 換掉；補匯出 hctLabels）----
 let src = fs.readFileSync(path.join(SRC_DIR, 'b2c-start.js'), 'utf8');
-{ const c = path.join(SRC_DIR, 'b2c-change.js'); if (fs.existsSync(c)) fs.copyFileSync(c, path.join(TMP, 'b2c-change.js')); }   // 第 40 節
+for (const n of ['b2c-change.js', 'b2c-track.js']) { const c = path.join(SRC_DIR, n); if (fs.existsSync(c)) fs.copyFileSync(c, path.join(TMP, n)); }   // 第 40、41 節
 src = src.replace(/const DL = '.*?';/, `const DL = ${JSON.stringify(DL)};`).replace(/const SCRIPT_DIR = '.*?';/, `const SCRIPT_DIR = ${JSON.stringify(TMP)};`);
 if (!/_test: \{[^}]*hctLabels/.test(src)) src = src.replace('_test: {', '_test: { hctLabels, ');
 const file = path.join(TMP, 'b2c-start.under-test.js'); fs.writeFileSync(file, src);

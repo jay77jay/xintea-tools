@@ -97,6 +97,14 @@
       <h2>📝 心茶改單</h2>
       <div id="chgBox"></div>
     </div>
+    <div class="card" id="trk">
+      <h2>🔎 查單子在哪</h2>
+      <div class="sub">廠商來問時，把單號貼上來。可以一次貼好幾張。</div>
+      <textarea id="trkQ" rows="2" style="width:100%;margin-top:6px" placeholder="例：20261228042455191" aria-label="要查的單號"></textarea>
+      <div class="row" style="margin-top:6px"><button id="trkGo">查詢</button></div>
+      <div id="trkA" aria-live="polite"></div>
+      <div id="trkBox"></div>
+    </div>
     <div class="card hide" id="guide">
       <h2>👉 下一步</h2>
       <div id="guideBox"></div>
@@ -194,7 +202,7 @@ const firebaseConfig = {
   messagingSenderId: "175590672953",
   appId: "1:175590672953:web:6304ddce7b45b191529be8"
 };
-const VERSION = 'xintea-ship-2026-12-31-1';
+const VERSION = 'xintea-ship-2026-12-31-2';
 firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth(), db = firebase.firestore();
 const COL = 'xintea_b2b_jobs';
@@ -639,7 +647,8 @@ function watch() {
     renderJobs();
   }, (e) => { $('jobs').innerHTML = `<div class="card" style="color:var(--bad)">讀取工作失敗：${esc(e.message)}</div>`; }));
   unsubs.push(db.collection(COL).doc('_changes').onSnapshot((s) => { chgDoc = s.data() || null; renderChg(); }, () => {}));
-  unsubs.push(db.collection(COL).where('type', '==', 'b2cChange').onSnapshot((s) => { chgJobs = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); renderChg(); }, () => {}));
+  unsubs.push(db.collection(COL).doc('_track').onSnapshot((s) => { trkDoc = s.data() || null; renderTrk(); }, () => {}));
+  unsubs.push(db.collection(COL).where('type', '==', 'b2cChange').onSnapshot((s) => { chgJobs = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); renderChg(); renderTrk(); }, () => {}));
   unsubs.push(db.collection(COL).where('type', '==', 'b2cLockSweep').onSnapshot((s) => {
     lockJobs = s.docs.map((d) => Object.assign({ id: d.id }, d.data()));
     renderLock();
@@ -852,6 +861,53 @@ window.chgBoxSend = async (i) => {
   try { await addJob({ type: 'b2cChange', boxes: [{ sku: b.sku, qty: Number(v), pairs: b.pairs }] }); } catch (e) { alert('送出失敗：' + e.message); }
 };
 window.chgCopy = async (btn) => { const t = chgLine(chgDoc.boxes || []); try { await navigator.clipboard.writeText(t); btn.textContent = '✅ 已複製，可以貼到 LINE'; } catch (e) { prompt('請複製這段文字', t); } };
+
+/* ---------- 還沒出完的單＋查單號（規格第 41 節）---------- */
+let trkDoc = null;
+const TRK = { stock: ['📦 缺貨', '備貨中，到貨後會盡快安排出貨'], docs: ['📋 缺單據', ''], change: ['📝 心茶改單', '訂單有異動，處理中'], printed: ['🖨 已印、還沒確認出貨', '已安排出貨，今天會出'],
+  upload: ['⏫ 等第 2 段', '已收到訂單，準備中'], new: ['🆕 等第 1 段抓單', '已收到訂單，準備中'], lost: ['🔴 沒有人在處理', '確認中，稍後回覆'] };
+const slashD = (d) => String(d || '').slice(5).replace('-', '/').replace(/^0/, '').replace('/0', '/');
+/** 一張單的狀態與可以回廠商的文字。純函式：no＝單號、t＝_track、ship＝出貨比對系統那張（null＝沒有） */
+function trkAnswer(no, t, ship) {
+  const open = ((t && t.open) || []).find((o) => o.no === no); let all = {}; try { all = JSON.parse((t && t.all) || '{}'); } catch (e) {}
+  const a = all[no], w = ((ship && ship.waybillSources) || []).map((x) => [x.carrier, x.trackingNo].filter(Boolean).join(' ')).filter(Boolean).join('、');
+  if (ship && ship.status === 'shipped') { const d = ship.shippedAt && ship.shippedAt.toDate ? ship.shippedAt.toDate() : null, day = d ? `${d.getMonth() + 1}/${d.getDate()}` : '';
+    return { ok: true, title: `✅ 已出貨 ${day}`, detail: w, reply: `${no}：${day} 已出貨${w ? '，' + w : ''}` }; }
+  if (ship && ship.status === 'cancelled') return { title: '🚫 在出貨比對頁標成取消', detail: '', reply: `${no}：我們這邊已取消` };
+  if (open) return { red: open.red, title: TRK[open.kind][0], detail: `出廠日 ${slashD(open.date)}　${open.items}\n${open.text}`,
+    reply: `${no}：` + (open.kind === 'docs' ? `我們${open.text.replace('，要跟心茶拿', '')}，麻煩補給我們，收到就安排出貨` : TRK[open.kind][1]) };
+  if (a) return { title: `⏳ 還沒到出廠日（${slashD(a[0])}）`, detail: a[1], reply: `${no}：預計 ${slashD(a[0])} 出貨` };
+  return { title: '❓ 查不到', detail: '總表裡沒有還有效的這張單：可能已經結案、取消，或單號打錯。', reply: '' };
+}
+const trkNos = (s) => [...new Set(String(s).split(/[\s,，、;；]+/).map((x) => x.replace(/^#/, '').replace(/-R\d+$/, '')).filter((x) => /^\d{8}\w{4,}$/.test(x)))];
+let trkRes = [];
+$('trkGo').onclick = async () => {
+  const nos = trkNos($('trkQ').value); if (!nos.length) return alert('請貼上單號');
+  if (nos.length > 30) return alert('一次最多查 30 張');
+  let all = {}; try { all = JSON.parse((trkDoc && trkDoc.all) || '{}'); } catch (e) {}
+  for (const n of [...nos]) for (const k of Object.keys(all)) if (/^[A-Z]$/.test(k.slice(n.length)) && k.startsWith(n) && !nos.includes(k)) nos.push(k);   // 拆單的 A、B 一起列
+  $('trkGo').disabled = true; $('trkA').innerHTML = '<div class="note">查詢中…</div>';
+  try {
+    trkRes = await Promise.all(nos.map(async (n) => { const d = await db.collection('shipment_orders').doc('心茶__' + n).get(); return Object.assign({ no: n }, trkAnswer(n, trkDoc, d.exists ? d.data() : null)); }));
+    $('trkA').innerHTML = trkRes.map((r) => `<div class="note${r.red ? ' bad' : ''}"><b>${esc(r.no)}</b>　${esc(r.title)}${r.detail ? '<br>' + esc(r.detail) : ''}</div>`).join('')
+      + (trkRes.some((r) => r.reply) ? '<div class="row"><button class="sec" id="trkCopy">複製回覆廠商的文字</button></div>' : '');
+    if ($('trkCopy')) $('trkCopy').onclick = async () => { const t = trkRes.filter((r) => r.reply).map((r) => r.reply).join('\n'); try { await navigator.clipboard.writeText(t); $('trkCopy').textContent = '✅ 已複製'; } catch (e) { prompt('請複製這段文字', t); } };
+  } catch (e) { $('trkA').innerHTML = `<div class="note bad">❌ 查詢失敗：${esc(e.message)}</div>`; }
+  $('trkGo').disabled = false;
+};
+function renderTrk() {
+  if (!trkDoc) { $('trkBox').innerHTML = '<div class="sub" style="margin-top:10px">還沒出完的單：跑過一次第 1 段或第 2 段以後會列在這裡。</div>'; return; }
+  const open = trkDoc.open || [], red = open.filter((o) => o.red), m = String(trkDoc.masterAt || ''), today = todayTW();
+  const wait = chgBusy().some((j) => j.track), keep = new Set([...document.querySelectorAll('#trkBox details[open]')].map((d) => d.dataset.k));
+  const row = (o) => `<div style="border-top:1px solid var(--line);padding:6px 0"><b>${esc(o.no)}</b>　${o.date < today ? `<span style="color:var(--bad)">${esc(slashD(o.date))} 已過出廠日</span>` : esc(slashD(o.date))}<div class="sub">${esc(o.items)}</div><div>${esc(o.text)}</div></div>`;
+  let h = `<h3>還沒出完的單（${open.length} 張，到出廠日 ${esc(slashD(trkDoc.until))}）</h3>`;
+  if (red.length) h += `<div class="note bad" style="white-space:normal"><b>🔴 沒有人在處理（${red.length} 張）</b>${red.map(row).join('')}</div>`;
+  else h += '<div class="sub">✅ 每一張都有人在處理，沒有漏掉的。</div>';
+  for (const k of ['change', 'docs', 'printed', 'stock', 'upload', 'new']) { const l = open.filter((o) => !o.red && o.kind === k); if (l.length) h += `<details data-k="${k}"${keep.has(k) ? ' open' : ''}><summary>${TRK[k][0]}（${l.length} 張）</summary>${l.map(row).join('')}</details>`; }
+  h += `<div class="row" style="margin-top:8px"><button class="sec" onclick="trkRefresh(this)"${wait ? ' disabled' : ''}>${wait ? '更新中…' : '更新清單'}</button><span class="sub">更新於 ${esc(tw(trkDoc.at))}，用 ${esc(m.slice(4, 6))}/${esc(m.slice(6, 8))} ${esc(m.slice(8, 10))}:${esc(m.slice(10, 12))} 的總表</span></div>`;
+  $('trkBox').innerHTML = h;
+}
+window.trkRefresh = async (b) => { b.disabled = true; b.textContent = '更新中…'; try { await addJob({ type: 'b2cChange', track: true }); } catch (e) { alert('送出失敗：' + e.message); renderTrk(); } };
 
 let guideKeep = new Set();   // 導引指到的卡片：不會被「只顯示最近 6 張」擠掉
 function renderGuide() {
