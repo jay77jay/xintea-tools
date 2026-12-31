@@ -20,6 +20,7 @@ fs.writeFileSync('credentials.json', JSON.stringify({ hct: { company: 'TEST', us
 // ---- 載入 b2c-start.js（補匯出 hctLogin 給舊版測試用）----
 function load() {
   let src = fs.readFileSync(path.join(SRC_DIR, 'b2c-start.js'), 'utf8');
+  { const c = path.join(SRC_DIR, 'b2c-change.js'); if (fs.existsSync(c)) fs.copyFileSync(c, path.join(TMP, 'b2c-change.js')); }   // 第 40 節
   if (!/_test: \{[^}]*hctLogin/.test(src)) src = src.replace('_test: {', '_test: { hctLogin, ');
   src = src.replace(/const DL = '.*?';/, `const DL = ${JSON.stringify(DL)};`).replace(/const SCRIPT_DIR = '.*?';/, `const SCRIPT_DIR = ${JSON.stringify(path.join(TMP, 'scripts'))};`);
   const file = path.join(TMP, 'b2c-start.under-test.js');

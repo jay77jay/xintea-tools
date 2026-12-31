@@ -59,6 +59,7 @@ nos=set(str(r[0]) for r in ws.iter_rows(min_row=2,values_only=True) if r[0])
 print('RESULT_JSON: '+json.dumps({'orders':len(nos),'lines':len(nos),'宅配(自建單)':0,'outputs':[]}))`);
   if (setup) setup(DL);
   let src = fs.readFileSync(path.join(SRC_DIR, 'b2c-start.js'), 'utf8');
+  { const c = path.join(SRC_DIR, 'b2c-change.js'); if (fs.existsSync(c)) fs.copyFileSync(c, path.join(dir, 'b2c-change.js')); }   // 第 40 節
   src = src.replace(/const DL = '.*?';/, `const DL = ${JSON.stringify(DL)};`).replace(/const SCRIPT_DIR = '.*?';/, `const SCRIPT_DIR = ${JSON.stringify(SCR)};`);
   const file = path.join(dir, 'b2c-start.under-test.js'); fs.writeFileSync(file, src);
 

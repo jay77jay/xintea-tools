@@ -93,6 +93,10 @@
   </div>
 
   <section id="v-ship">
+    <div class="card hide" id="chg">
+      <h2>📝 心茶改單</h2>
+      <div id="chgBox"></div>
+    </div>
     <div class="card hide" id="guide">
       <h2>👉 下一步</h2>
       <div id="guideBox"></div>
@@ -190,7 +194,7 @@ const firebaseConfig = {
   messagingSenderId: "175590672953",
   appId: "1:175590672953:web:6304ddce7b45b191529be8"
 };
-const VERSION = 'xintea-ship-2026-12-30-1';
+const VERSION = 'xintea-ship-2026-12-31-1';
 firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth(), db = firebase.firestore();
 const COL = 'xintea_b2b_jobs';
@@ -250,7 +254,7 @@ function blockReason(c) {
 /* ---- P1 UX 純函式 ---- */
 // UX 優化規格 P1（2026-12-16）：步驟條、同一天第二次提醒時段。tests/test-ship-p1.js 會測
 // 第 1 段步驟名稱＝工作程式 b2c-start.js 的 steps key（跟執行紀錄一致）；重拋單只在真的有做時才顯示
-const S1_STEPS = ['BPM 總表', '禮盒增加數', 'SG 採購單', 'BPM 物流表', '重拋單', '批次確認', '整單', '新竹上傳＋託運單', 'Drive 訂單明細／託運單'];
+const S1_STEPS = ['BPM 總表', '禮盒增加數', 'SG 採購單', 'BPM 物流表', '改單處理', '重拋單', '批次確認', '整單', '新竹上傳＋託運單', 'Drive 訂單明細／託運單'];
 const S1_OPTIONAL = new Set(['禮盒增加數', 'SG 採購單', '新竹上傳＋託運單', 'Drive 訂單明細／託運單']);   // 失敗了後面照跑
 const S1_NEXT = { '禮盒增加數': '按下面的「🔁 重跑禮盒＋採購單」', 'SG 採購單': '按下面的「🔁 重跑禮盒＋採購單」', '新竹上傳＋託運單': '按下面的「🔁 補上傳新竹」', 'Drive 訂單明細／託運單': '心茶補完 PDF 後按「🔍 再抓 Drive＋先 OCR」' };
 const ASK_JAY = '把錯誤訊息截圖給 Jay';
@@ -261,7 +265,7 @@ function stepsView1(j) {
   const r = j.result || j.partial || {}, st = r.steps || {};
   const live = j.status === 'running', done = j.status === 'done';
   const names = j.only === 'hct' ? ['新竹上傳＋託運單'] : j.only === 'giftbox' ? ['BPM 總表', '禮盒增加數', 'SG 採購單']
-    : S1_STEPS.filter((n) => n !== '重拋單' || st[n] || r.step === n);
+    : S1_STEPS.filter((n) => (n !== '重拋單' && n !== '改單處理') || st[n] || r.step === n);
   return names.map((name) => {
     const s = st[name];
     if (j.only === 'giftbox' && name === 'BPM 總表') return { name, state: 'skip', note: '沿用資料夾裡的總表' };
@@ -454,7 +458,7 @@ function fillRun1() {
   if (keep && list.some((c) => c.id === keep)) sel.value = keep;
 }
 $('ver').textContent = VERSION;
-const staticSteps = (n) => stepBar((n === 1 ? S1_STEPS.filter((x) => x !== '重拋單') : S2_STEPS.map(([x]) => x)).map((name) => ({ name, state: 'static' })), true);
+const staticSteps = (n) => stepBar((n === 1 ? S1_STEPS.filter((x) => x !== '重拋單' && x !== '改單處理') : S2_STEPS.map(([x]) => x)).map((name) => ({ name, state: 'static' })), true);
 $('steps1').innerHTML = staticSteps(1);
 $('steps2').innerHTML = staticSteps(2);
 /* P1-2：試跑一眼看得出來（卡片黃底＋標籤、按鈕變黃、文字加【試跑】） */
@@ -634,6 +638,8 @@ function watch() {
     refreshWD();
     renderJobs();
   }, (e) => { $('jobs').innerHTML = `<div class="card" style="color:var(--bad)">讀取工作失敗：${esc(e.message)}</div>`; }));
+  unsubs.push(db.collection(COL).doc('_changes').onSnapshot((s) => { chgDoc = s.data() || null; renderChg(); }, () => {}));
+  unsubs.push(db.collection(COL).where('type', '==', 'b2cChange').onSnapshot((s) => { chgJobs = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); renderChg(); }, () => {}));
   unsubs.push(db.collection(COL).where('type', '==', 'b2cLockSweep').onSnapshot((s) => {
     lockJobs = s.docs.map((d) => Object.assign({ id: d.id }, d.data()));
     renderLock();
@@ -805,6 +811,48 @@ function statusPill(j) {
   const m = { queued: ['排隊中', ''], running: ['執行中', 'warn'], done: ['完成', 'ok'], error: ['失敗', 'bad'] }[j.status] || [j.status, ''];
   return `<span class="pill ${m[1]}">${m[0]}</span>`;
 }
+/* ---------- 心茶改單（規格第 40 節）---------- */
+let chgDoc = null, chgJobs = [];
+const chgBusy = () => chgJobs.filter((j) => j.status === 'queued' || j.status === 'running');
+// 哪些要顯示、現場要問哪幾種（純函式，測試用）
+function chgView(doc, jobs) {
+  const d = doc || {}, busy = (jobs || []).filter((j) => j.status === 'queued' || j.status === 'running');
+  const last = (jobs || []).filter((j) => j.status === 'error' || j.status === 'done').sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))[0];
+  const by = (k) => (d.notices || []).filter((n) => n.kind === k);
+  return { del: by('delete'), docs: by('docs'), stop: by('shipped').concat(by('look')), boxes: (d.boxes || []).map((b) => Object.assign({ sending: busy.some((j) => (j.boxes || []).some((x) => x.sku === b.sku)) }, b)),
+    error: last && last.status === 'error' ? last.error : '', skipped: last && last.status === 'done' ? (((last.result || {}).boxes) || []).filter((b) => b.skipped) : [] };
+}
+const chgLine = (boxes) => '請幫忙到現場確認，下面的禮盒訂單有減少或取消，實際有沒有已經做好、多出來的？\n' + boxes.map((b) => `・${b.sku} ${b.name}：最多可能多 ${b.qty} 盒，實際多 ＿ 盒`).join('\n');
+function renderChg() {
+  const v = chgView(chgDoc, chgJobs), n = v.del.length + v.docs.length + v.stop.length + v.boxes.length;
+  $('chg').classList.toggle('hide', !user || !(n || v.error));
+  if (!user) return;
+  const keep = {}; document.querySelectorAll('#chgBox input').forEach((e) => { keep[e.id] = e.value; });   // 同仁正在填的數字不能被重畫洗掉
+  const act = document.activeElement && document.activeElement.id;
+  let h = v.error ? `<div class="note bad">❌ 剛剛送出的沒有成功：${esc(v.error)}</div>` : '';
+  for (const b of v.skipped) h += `<div class="note">${esc(b.sku)}：${esc(b.skipped)}</div>`;
+  if (v.del.length) h += `<h3 style="color:var(--bad)">① 請到 SG 刪除原訂單（${v.del.length} 張）</h3><div class="sub">原訂單還佔著庫存，刪掉以後新的那張才扣得到。刪完不用按，下次跑第 1 段或第 2 段會自動檢查、自動消失。</div>`
+    + v.del.map((x) => `<div class="note bad"><b>SG 訂單 #${esc(x.sgNo)}</b>　單號 ${esc(x.no)}<br>${esc(x.why)}<br><a href="https://sitegiant.store/orders?search_option=marketplace_order_id&amp;search_text=${encodeURIComponent('#' + x.no)}" target="_blank" rel="noopener">到 SG 看這張</a></div>`).join('');
+  const one = (x) => `<div class="note"><b>${esc(x.order)}</b><br>${esc(x.why)}<div class="row" style="margin-top:6px"><button class="sec" onclick="chgSeen(this,'${esc(x.id)}')">處理好了</button></div></div>`;
+  if (v.stop.length) h += `<h3>② 要請心茶確認（${v.stop.length} 張）</h3>` + v.stop.map(one).join('');
+  if (v.docs.length) h += `<h3>③ 訂單明細、託運單可能要換（${v.docs.length} 張）</h3>` + v.docs.map(one).join('');
+  if (v.boxes.length) h += `<h3 style="color:var(--bad)">④ 問現場：可能多做的禮盒（${v.boxes.length} 種）</h3><div class="sub">訂單減少或取消了。到架上看實際多出幾盒再填，沒有多就填 0。填了以後，下次採購單會先扣掉。</div>`
+    + `<div class="row" style="margin:6px 0"><button class="sec" onclick="chgCopy(this)">複製問現場的文字</button></div><table><tr><th>禮盒</th><th>訂單減少</th><th>實際多做</th><th></th></tr>`
+    + v.boxes.map((b, i) => `<tr><td><b>${esc(b.sku)}</b> ${esc(b.name)}<div class="sub">${esc((b.orders || []).join('、'))}</div></td><td>${b.qty}</td><td><input type="text" inputmode="numeric" id="box_${esc(b.sku)}" style="width:64px" autocomplete="off"${b.sending ? ' disabled' : ''}></td><td><button onclick="chgBoxSend(${i})"${b.sending ? ' disabled' : ''}>${b.sending ? '登記中…' : '送出'}</button></td></tr>`).join('') + '</table>';
+  $('chgBox').innerHTML = h;
+  for (const id in keep) if ($(id)) $(id).value = keep[id];
+  if (act && $(act) && $(act).closest('#chgBox')) $(act).focus();
+}
+window.chgSeen = async (btn, id) => { btn.disabled = true; try { await addJob({ type: 'b2cChange', seen: [id] }); btn.textContent = '已送出…'; } catch (e) { btn.disabled = false; alert('送出失敗：' + e.message); } };
+window.chgBoxSend = async (i) => {
+  const b = (chgDoc.boxes || [])[i], v = ($('box_' + b.sku) || {}).value.trim();
+  if (!/^\d{1,4}$/.test(v)) return alert('請填實際多做幾盒（數字），沒有多就填 0');
+  if (chgBusy().some((j) => (j.boxes || []).some((x) => x.sku === b.sku))) return;
+  if (Number(v) > b.qty && !confirm(`${b.sku} 訂單只減少 ${b.qty} 盒，你填 ${v} 盒。確定現場真的多這麼多？`)) return;
+  try { await addJob({ type: 'b2cChange', boxes: [{ sku: b.sku, qty: Number(v), pairs: b.pairs }] }); } catch (e) { alert('送出失敗：' + e.message); }
+};
+window.chgCopy = async (btn) => { const t = chgLine(chgDoc.boxes || []); try { await navigator.clipboard.writeText(t); btn.textContent = '✅ 已複製，可以貼到 LINE'; } catch (e) { prompt('請複製這段文字', t); } };
+
 let guideKeep = new Set();   // 導引指到的卡片：不會被「只顯示最近 6 張」擠掉
 function renderGuide() {
   $('guide').classList.toggle('hide', !user);
@@ -861,6 +909,7 @@ function renderStart(j) {
     b1: (o) => '內容有改（' + (o.diff || []).join('；') + '），' + (o.by || '') + ' 確認舊版已移除，新的照常整單',
     b2: (o) => '內容有改（' + (o.diff || []).join('；') + '），' + (o.by || '') + ' 已在 SG 刪除舊單，新單號 ' + o.sgOrderNo,
     skip: (o) => '內容有改（' + (o.diff || []).join('；') + '），' + (o.by || '') + ' 決定這次先不整單' };
+  add('改單處理', (v) => (v.orders || []).map((o) => esc(o.order + '：' + o.text)).join('<br>') || '沒有改單');
   add('重拋單', (v) => (v.orders || []).map((o) => esc(o.order + '：' + (RT[o.case] ? RT[o.case](o) : o.case))).join('<br>'));
   add('批次確認', (v) => v.dryRun ? `試跑${v.problems && v.problems.length ? '（條件不符：' + esc(v.problems.join('；')) + '）' : '（條件符合）'}` : v.skipped ? `沒有確認（${esc(v.by)} 決定）` : `已確認 ${v.confirmed} 列${v.problems && v.problems.length ? '（放行：' + esc(v.problems.join('；')) + '）' : ''}`);
   add('整單', (v) => v.dryRun ? '試跑' : `${v.orders} 單（單號從 ${v.start} 起）、自建宅配 ${v.home} 單`);
