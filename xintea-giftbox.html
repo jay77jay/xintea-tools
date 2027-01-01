@@ -489,7 +489,7 @@ label:has(input[type="checkbox"]){
   <div class="sys-bar err" id="err-bar" style="display:none;"></div>
 
   <div class="card">
-    <h2><span class="num">1</span>上傳今日訂單</h2>
+    <h2>上傳今日訂單</h2>
     <div class="upload-row">
       <div class="field">
         <label for="snap-date">抓貨日期（用來計算製作許可日上限）</label>
@@ -521,7 +521,7 @@ label:has(input[type="checkbox"]){
   </div>
 
   <div class="card">
-    <h2><span class="num">2</span>已上傳的每日快照<span class="snap-count" id="snap-count"></span></h2>
+    <h2>已上傳的每日快照<span class="snap-count" id="snap-count"></span></h2>
     <div id="snap-list" class="snap-list">
       <div class="empty-state">尚未上傳任何訂單檔案，請先在上方上傳第一天的訂單並設為基準日。</div>
     </div>
@@ -531,7 +531,7 @@ label:has(input[type="checkbox"]){
   </div>
 
   <div class="card">
-    <h2><span class="num">3</span>資料備份與還原</h2>
+    <h2>資料備份與還原</h2>
     <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end;">
       <div class="field">
         <label>把目前所有紀錄存成一個檔案</label>
@@ -552,7 +552,7 @@ label:has(input[type="checkbox"]){
 
   <div class="card" id="production-card" style="display:none;">
     <div class="toolbar">
-      <h2 style="margin:0;"><span class="num">4</span>訂單查詢與庫存調整</h2>
+      <h2 style="margin:0;">訂單查詢與庫存調整</h2>
       <div style="display:flex;gap:10px;align-items:center;">
         <button class="btn-ghost" id="toggle-production-btn">顯示訂單查詢</button>
       </div>
@@ -614,7 +614,7 @@ label:has(input[type="checkbox"]){
 
   <div class="card">
     <div class="toolbar">
-      <h2 style="margin:0;"><span class="num">5</span>訂單內容異動記錄<span class="snap-count" id="order-change-count"></span></h2>
+      <h2 style="margin:0;">訂單內容異動記錄<span class="snap-count" id="order-change-count"></span></h2>
       <div style="display:flex;gap:10px;align-items:center;">
         <button class="btn-ghost" id="toggle-order-change-btn">顯示訂單內容異動記錄</button>
       </div>
@@ -643,13 +643,13 @@ label:has(input[type="checkbox"]){
   </div>
 
   <div class="card" id="summary-card" style="display:none;">
-    <h2><span class="num">6</span>今日製作彙總（詳細）</h2>
+    <h2>今日製作彙總（詳細）</h2>
     <div class="summary-grid" id="summary-grid"></div>
   </div>
 
   <div class="card" id="table-card" style="display:none;">
     <div class="toolbar">
-      <h2 style="margin:0;"><span class="num">7</span>各品項每日累積數量與增加數</h2>
+      <h2 style="margin:0;">各品項每日累積數量與增加數</h2>
       <div style="display:flex;gap:10px;align-items:center;">
         <button class="btn-ghost" id="toggle-table-btn">顯示詳細品項對照表</button>
       </div>
@@ -699,7 +699,7 @@ label:has(input[type="checkbox"]){
 
   <div class="card">
     <div class="toolbar">
-      <h2 style="margin:0;"><span class="num">8</span>全品項健康檢查</h2>
+      <h2 style="margin:0;">全品項健康檢查</h2>
       <div style="display:flex;gap:10px;align-items:center;">
         <button class="btn-ghost" id="toggle-healthcheck-btn">顯示健康檢查</button>
       </div>
@@ -721,7 +721,7 @@ label:has(input[type="checkbox"]){
 
   <div class="card">
     <div class="toolbar">
-      <h2 style="margin:0;"><span class="num">9</span>均茂備貨清單（依到貨區間）</h2>
+      <h2 style="margin:0;">均茂備貨清單（依到貨區間）</h2>
       <div style="display:flex;gap:10px;align-items:center;">
         <button class="btn-ghost" id="toggle-warehouse-btn">顯示均茂備貨清單</button>
       </div>
@@ -758,7 +758,7 @@ label:has(input[type="checkbox"]){
 
   <div class="card">
     <div class="toolbar">
-      <h2 style="margin:0;"><span class="num">10</span>採購單彙整（供應給製作組）</h2>
+      <h2 style="margin:0;">採購單彙整（供應給製作組）</h2>
       <div style="display:flex;gap:10px;align-items:center;">
         <button class="btn-ghost" id="toggle-po-summary-btn">顯示採購單彙整</button>
       </div>
@@ -781,7 +781,7 @@ label:has(input[type="checkbox"]){
 
   <div class="card" id="mat-card">
     <div class="toolbar">
-      <h2 style="margin:0;"><span class="num">11</span>用料統計（茶包／茶點）</h2>
+      <h2 style="margin:0;">用料統計（茶包／茶點）</h2>
       <div style="display:flex;gap:10px;align-items:center;">
         <button class="btn-ghost" id="toggle-mat-btn">顯示用料統計</button>
       </div>
@@ -856,6 +856,7 @@ label:has(input[type="checkbox"]){
 <script>
 // ============================================================
 // 版本紀錄（每次有邏輯或功能異動，記得在這裡加一行＋更新 APP_VERSION）
+// v1.25.0（2027-01-01）：改成深色介面、調整區塊順序，標題不再編號。下面舊紀錄寫的「卡片5」這類號碼是舊順序。計算邏輯與資料都沒改。
 // v1.24.1（2026-12-24）：外廠製作的訂單之後改回我們做，重新算增加（多做的由剩餘庫存扣，不再另外自動抵，避免扣兩次少做）。
 // v1.24.0（2026-12-24）：★外廠製作的訂單不再請購。11/30 起總表的「出庫倉別」多了「百悅食品」，舊版只認得「均茂」這個名字，
 //                        百悅做的訂單被當成我們要做的，12/21～12/23 採購單多開 152 個（AA00370 就有 51 個）。
