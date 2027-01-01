@@ -14,7 +14,7 @@ const v = (h, re) => (h.match(re) || [])[1];
 check('外框版本 > xintea-hub-2026-12-16-1', v(hub, /const VERSION = '(xintea-hub-[\d-]+)'/) > 'xintea-hub-2026-12-16-1');
 check('出貨頁版本 > xintea-ship-2026-12-16-2', v(ship, /const VERSION = '(xintea-ship-[\d-]+)'/) > 'xintea-ship-2026-12-16-2');
 check('B2B 版本 > v2026-12-16-1', v(b2b, /const APP_VERSION = '(v[\d-]+)'/) > 'v2026-12-16-1');
-check('禮盒版本 v1.23.0（2026-12-16）', /const APP_VERSION = 'v1\.23\.0';/.test(gift) && /const APP_VERSION_DATE = '2026-12-16';/.test(gift));
+check('禮盒版本 v1.25.0 以上（深色版）', /const APP_VERSION = 'v1\.(2[5-9]|[3-9]\d)\./.test(gift));
 
 // ---- 不能動的東西 ----
 check('出貨頁設定邏輯沒變', ship.includes("const editable = !!user && (isAdmin() || !(S.admins || []).length);")
@@ -30,7 +30,7 @@ for (const [n, h] of [['出貨頁', ship], ['B2B', b2b], ['禮盒', gift]]) {
   check(`${n}：在外框裡時 <html> 加 embedded`, /window\.self !== window\.top[\s\S]{0,120}classList\.add\('embedded'\)/.test(head));
 }
 check('出貨頁：嵌入時藏大標題、登入鈕、使用者名', /html\.embedded header h1/.test(ship) && /html\.embedded #loginBtn/.test(ship) && /html\.embedded #who/.test(ship));
-check('B2B：嵌入時藏標題列、分頁列貼頂', /html\.embedded header\s*\{[^}]*display:\s*none/.test(b2b) && /html\.embedded nav\s*\{[^}]*top:\s*0/.test(b2b));
+check('B2B：嵌入時藏標題列、分頁列貼頂', /html\.embedded header\s*\{[^}]*display:\s*none/.test(b2b) && /html\.embedded nav(#nav)?\s*\{[^}]*top:\s*0/.test(b2b));
 check('B2B：嵌入時登入卡片改說「請按上方『Google 登入』」', /class="embed-only"[^>]*>請按上方「Google 登入」/.test(b2b) && /html\.embedded #btnLogin/.test(b2b));
 check('禮盒：嵌入時藏標題區、上方留白 12px', /html\.embedded header\s*\{[^}]*display:\s*none/.test(gift) && /html\.embedded body\s*\{[^}]*padding-top:\s*12px/.test(gift));
 check('禮盒：嵌入時登入列改說「請按上方『Google 登入』」', /class="embed-only"[^>]*>請按上方「Google 登入」/.test(gift) && /html\.embedded #login-btn/.test(gift));
@@ -52,11 +52,11 @@ check('B2B 用料頁標題改「B2B 目前總需要用料（茶點、茶包）�
 check('禮盒第 11 張卡片沒改', gift.includes('用料統計（茶包／茶點）'));
 
 // ---- 外觀 ----
-check('B2B 主色改藍（標題列白底、按鈕藍）', /--pri:#2b6cb0/.test(b2b) && /header\{background:#fff/.test(b2b) && /button\.btn\{[^}]*background:var\(--pri\)/.test(b2b));
-check('B2B 完成狀態仍是綠色', /\.tag\.ok\{background:var\(--g2\);color:var\(--g\)\}/.test(b2b));
+check('四頁都是深色底（2027-01 改版）', [hub, ship, b2b, gift].every((h) => /html\{[^}]*background:#050D0A/.test(h)));
+check('B2B 完成狀態仍是綠色', /\.tag\.ok\{[^}]*rgba\(52,211,153/.test(b2b));
 check('禮盒不再用襯線字、不載 Google Fonts', !/Noto Serif TC/.test(gift) && !/fonts\.googleapis\.com/.test(gift));
-check('禮盒主色改藍、底色改淺灰', /--moss:#2b6cb0;/i.test(gift) && /--cream:#f6f7f9;/i.test(gift));
-check('禮盒點綴色保留（金、藍灰）', /--gold:#C9853B;/.test(gift) && /--info:#3E6B78;/.test(gift));
+check('固定列不會失效：html、body 用 clip 不用 hidden', [ship, b2b, gift].every((h) => !/^\s*(html|body)?\{?[^}\n]*min-height:100vh;overflow-x:hidden/m.test(h) && /html\{overflow-x:clip/.test(h)));
+check('禮盒點綴色保留（金、藍灰）', /--gold:#F5B544;/.test(gift) && /--info:#7CC7E8;/.test(gift));
 
 // ---- 版本號放最底部 ----
 check('出貨頁版本移到最底部', /<footer[^>]*>[\s\S]{0,80}id="ver"/.test(ship) && !/<div class="sub" id="ver"><\/div>/.test(ship));

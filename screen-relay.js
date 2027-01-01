@@ -3,7 +3,7 @@
 // 這裡監聽執行中的工作，跳出畫面讓人點（手機也行）；點的位置、輸入的文字寫成 b2cAnswer，工作程式在電腦上照做。
 (function () {
   'use strict';
-  const VERSION = 'screen-relay-2026-11-17-1';
+  const VERSION = 'screen-relay-2027-01-01-1';
   const COL = 'xintea_b2b_jobs';
   let cur = null;        // { jobId, ask }
   let hiddenId = null;   // 按「縮小」時的 ask.id
@@ -13,6 +13,7 @@
   const css = `
   #sr-wrap{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:99999;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:10px;box-sizing:border-box;font-family:system-ui,'Microsoft JhengHei',sans-serif}
   #sr-card{background:#fff;border-radius:12px;max-width:1000px;width:100%;padding:12px;box-sizing:border-box}
+  #sr-card,#sr-card h3{color:#1d2329}#sr-card h3::before{content:none}
   #sr-card h3{margin:0 0 4px;font-size:16px}
   #sr-sub{color:#666;font-size:13px;margin-bottom:8px}
   #sr-scroll{overflow:auto;border:1px solid #ccc;border-radius:6px;max-height:70vh}

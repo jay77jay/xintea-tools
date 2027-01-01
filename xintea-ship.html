@@ -8,73 +8,314 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
-<script src="screen-relay.js"></script>
+<script src="screen-relay.js?v=2027-01-01-1"></script>
 <style>
-  :root { --bg:#f6f7f9; --card:#fff; --line:#e3e6ea; --ink:#1d2329; --sub:#66707a; --ok:#1a7f45; --warn:#b26b00; --bad:#c0392b; --pri:#2b6cb0; }
-  * { box-sizing: border-box; }
-  body { margin:0; font-family: -apple-system, "Microsoft JhengHei", "Noto Sans TC", sans-serif; background:var(--bg); color:var(--ink); font-size:15px; }
-  header { padding:12px 16px; background:#fff; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:center; gap:8px; position:sticky; top:0; z-index:2; flex-wrap:wrap; }
-  header h1 { font-size:17px; margin:0; }
-  nav.tabs { display:flex; gap:6px; }
-  nav.tabs button { background:#eef1f4; color:var(--ink); padding:7px 12px; }
-  nav.tabs button.on { background:var(--pri); color:#fff; }
-  main { max-width:760px; margin:0 auto; padding:12px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; margin-bottom:12px; }
-  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
-  .sub { color:var(--sub); font-size:13px; }
-  button { font:inherit; border:0; border-radius:8px; padding:10px 14px; background:var(--pri); color:#fff; cursor:pointer; }
-  button.sec { background:#eef1f4; color:var(--ink); }
-  button.big { width:100%; padding:14px; font-size:16px; font-weight:600; }
-  button.green { background:var(--ok); }
-  button:disabled { opacity:.45; cursor:default; }
-  input[type=text], select, textarea { font:inherit; padding:8px; border:1px solid var(--line); border-radius:8px; }
-  .pill { display:inline-block; padding:2px 8px; border-radius:99px; font-size:12px; background:#eef1f4; }
-  .pill.ok { background:#e3f4ea; color:var(--ok); } .pill.warn { background:#fdf1dc; color:var(--warn); } .pill.bad { background:#fbe5e2; color:var(--bad); }
-  pre.log { background:#11161b; color:#cfd8e3; padding:10px; border-radius:8px; font-size:12px; max-height:260px; overflow:auto; white-space:pre-wrap; margin:8px 0 0; }
-  table { width:100%; border-collapse:collapse; font-size:13px; }
-  td, th { border-bottom:1px solid var(--line); padding:6px 4px; text-align:left; vertical-align:top; }
-  h2 { font-size:16px; margin:0 0 8px; }
-  h3 { font-size:15px; margin:12px 0 6px; }
-  .note { background:#fdf1dc; border-radius:8px; padding:8px 10px; font-size:13px; margin:8px 0; white-space:pre-wrap; }
-  .note.bad { background:#fbe5e2; }
-  .ask { border:2px solid var(--warn); background:#fffaf0; border-radius:10px; padding:12px; margin:10px 0; }
-  .ask img { display:block; margin:8px 0; border:1px solid var(--line); image-rendering:pixelated; height:60px; }
-  .hide { display:none; }
-  .shot { max-width:100%; border:1px solid var(--line); border-radius:8px; margin-top:6px; }
-  .lock { font-size:12px; color:var(--warn); }
-  .why { font-size:13px; color:var(--warn); margin-top:6px; }
-  .ferr { font-size:12px; color:var(--bad); }
-  input.bad { border-color:var(--bad); background:#fff7f6; }
-  .fwarn { font-size:12px; color:var(--warn); }
-  ol.steps { list-style:none; display:flex; flex-wrap:wrap; gap:6px; padding:0; margin:10px 0 4px; }
-  ol.steps li { font-size:12px; padding:4px 8px; border-radius:6px; background:#eef1f4; color:var(--sub); border:1px solid transparent; }
-  ol.steps li.st-static { color:var(--ink); }
-  ol.steps li.st-run { background:#e6f0fb; color:var(--pri); border-color:var(--pri); font-weight:600; }
-  ol.steps li.st-ok { background:#e3f4ea; color:var(--ok); }
-  ol.steps li.st-warn { background:#fdf1dc; color:var(--warn); border-color:var(--warn); }
-  ol.steps li.st-fail { background:#fbe5e2; color:var(--bad); border-color:var(--bad); font-weight:600; }
-  ol.steps li.st-skip { opacity:.55; }
-  .card.dry { background:#fffbea; border-color:#e8c547; }
-  .tag-dry { display:inline-block; background:#f5c518; color:#4a3b00; font-size:12px; padding:1px 8px; border-radius:99px; margin-left:6px; font-weight:600; vertical-align:middle; }
-  .tag-dry.hide { display:none; }
-  button.dry { background:#c98f00; }
-  /* 2026-12-30：下一步導引 */
-  #guide .now { border-left:5px solid var(--pri); background:#eef5fc; border-radius:8px; padding:10px 12px; margin:8px 0; }
-  #guide .now b.do { display:block; font-size:17px; margin:2px 0 4px; }
-  #guide .then { border-top:1px solid var(--line); padding:8px 2px; font-size:14px; }
-  #guide .tip { font-size:13px; margin-top:4px; white-space:pre-wrap; }
-  #guide .tip.warn { color:var(--bad); font-weight:600; }
-  #guide details li { margin:4px 0; }
-  footer.ver { text-align:center; font-size:11px; color:var(--sub); padding:16px 12px 24px; }
-  /* 2026-12-28：線上有新版 → 大大的重新整理提醒（捲動也一直在最上面） */
-  #newVer { position:sticky; top:0; z-index:60; background:#b3261e; color:#fff; padding:18px 16px; display:flex; gap:14px 20px; align-items:center; justify-content:center; flex-wrap:wrap; box-shadow:0 4px 14px rgba(0,0,0,.3); }
-  #newVer.hide { display:none; }
-  #newVer b { display:block; font-size:24px; line-height:1.35; }
-  #newVer span { font-size:15px; line-height:1.5; }
-  #newVer button { background:#fff; color:#b3261e; font-size:20px; font-weight:700; padding:14px 28px; }
-  /* 2026-12-16 UX P2：嵌在心茶工作台裡時，大標題、登入鈕、名字交給外框 */
-  html.embedded header h1, html.embedded #loginBtn, html.embedded #who { display:none; }
-  html.embedded header { padding:8px 12px; }
+/* ============================================================
+   心茶 2-出貨 科技版 v3 — 全頁深色控制台（大改，非疊加小修）
+   前版問題：舊 CSS 一層層疊（暖米白→字體→科技→框外→對比修復），
+   最後又把白卡深字蓋回去，所以只有頂部深、下面仍是白卡生活感。
+   v3 作法：整份樣式重寫成單一深色系統，body 標記完全不動。
+   ============================================================ */
+:root{
+  color-scheme:dark;
+  --bg:#050D0A; --panel:rgba(16,34,27,.92); --panel2:rgba(10,24,19,.94);
+  --line:rgba(94,234,190,.20); --line-soft:rgba(148,196,175,.16);
+  --ink:#EAF6F0; --body:#D3E6DC; --sub:#A7C4B5; --muted:#8FB0A0;
+  --glow:#2BD9A7; --glow2:#7EE7C4; --ok:#34D399; --ok-ink:#A7F3D0;
+  --warn:#F5B544; --warn-ink:#FFE1A8; --bad:#FF7A6B; --bad-ink:#FFC9C2;
+  --pri:#0E9F7A; --radius:16px;
+  --font:"PingFang TC","Microsoft JhengHei","Noto Sans TC",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Microsoft JhengHei",monospace;
+}
+*{box-sizing:border-box}
+html{overflow-x:clip;background:#050D0A;scroll-behavior:smooth}
+body{
+  margin:0;min-height:100vh;overflow-x:clip;
+  font-family:"PingFang TC","Microsoft JhengHei","Noto Sans TC",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:16px;line-height:1.65;letter-spacing:.01em;color:#D3E6DC;
+  font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1000px 480px at 88% -120px,rgba(43,217,167,.24),transparent 62%),
+    radial-gradient(760px 420px at -12% 320px,rgba(14,159,122,.20),transparent 64%),
+    radial-gradient(620px 380px at 110% 78%,rgba(245,181,68,.07),transparent 60%),
+    linear-gradient(rgba(43,217,167,.05) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(43,217,167,.05) 1px,transparent 1px),
+    linear-gradient(180deg,#071410 0%,#05100C 420px,#040B08 100%);
+  background-size:auto,auto,auto,36px 36px,36px 36px,auto;
+  background-attachment:fixed;
+}
+::selection{background:rgba(43,217,167,.45);color:#03130C}
+a{color:#7EE7C4;font-weight:700;text-decoration:none;border-bottom:1px solid rgba(43,217,167,.6)}
+a:hover{text-shadow:0 0 12px rgba(43,217,167,.55)}
+b,strong{font-weight:700;color:#fff;letter-spacing:.012em}
+.hide{display:none!important}
+
+/* ---------- 頂欄：控制台指揮列 ---------- */
+header{
+  position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  padding:14px 18px;background:linear-gradient(120deg,rgba(4,13,10,.96),rgba(8,30,23,.95) 58%,rgba(10,46,35,.95));
+  border-bottom:1px solid rgba(43,217,167,.45);box-shadow:0 10px 34px rgba(0,0,0,.5),0 1px 0 rgba(43,217,167,.18);
+  backdrop-filter:blur(12px);
+}
+header h1{margin:0;font-size:20px;font-weight:700;letter-spacing:.04em;color:#fff;text-shadow:0 0 20px rgba(43,217,167,.35);overflow-wrap:anywhere}
+header h1::after{content:"CONSOLE";display:inline-block;margin-left:12px;padding:3px 9px;border:1px solid rgba(43,217,167,.55);border-radius:6px;
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Microsoft JhengHei",monospace;font-size:11px;font-weight:700;letter-spacing:.30em;color:#2BD9A7;vertical-align:3px;background:rgba(43,217,167,.08)}
+nav.tabs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;padding:5px;border:1px solid rgba(43,217,167,.32);
+  border-radius:12px;background:rgba(255,255,255,.045);box-shadow:inset 0 1px 0 rgba(255,255,255,.07)}
+nav.tabs button{min-height:46px;padding:10px 20px;border-radius:8px;background:transparent;border:1px solid transparent;color:#BFE3D4;
+  font-weight:600;letter-spacing:.06em;white-space:nowrap;box-shadow:none}
+nav.tabs button.on{background:linear-gradient(180deg,rgba(43,217,167,.30),rgba(14,159,122,.24));border-color:#2BD9A7;color:#fff;
+  box-shadow:0 0 18px rgba(43,217,167,.35),inset 0 0 0 1px rgba(43,217,167,.25)}
+header .row{margin-left:auto}
+#who{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Microsoft JhengHei",monospace;font-size:13px;letter-spacing:.10em;color:#BFE3D4;border:1px solid rgba(148,196,175,.4);
+  border-radius:99px;padding:6px 13px;background:rgba(255,255,255,.05)}
+#who::before{content:"● ";color:#2BD9A7;font-size:9px;vertical-align:2px}
+#loginBtn{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.30);color:#fff;box-shadow:none}
+
+/* ---------- 版面骨架 ---------- */
+main{position:relative;max-width:1080px;margin:0 auto;padding:24px 16px 40px}
+main::before{content:"XINTEA · B2C SHIPPING CONSOLE";display:block;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Microsoft JhengHei",monospace;font-size:11px;font-weight:700;
+  letter-spacing:.32em;color:rgba(126,231,196,.78);margin:0 4px 16px;text-shadow:0 0 16px rgba(43,217,167,.4)}
+main::after{content:"";position:absolute;left:3px;top:58px;bottom:80px;width:1px;pointer-events:none;
+  background:linear-gradient(180deg,transparent,rgba(43,217,167,.4),rgba(43,217,167,.10),transparent)}
+#v-ship{display:flex;flex-direction:column}
+#v-ship.hide{display:none!important}
+#guide{order:1}#chg{order:2}#card1{order:3}#card2{order:4}.xt-lock{order:5}#jobs{order:6}#trk{order:7}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;min-width:0}
+.row>*{min-width:0}
+.sub{font-size:15px;line-height:1.65;color:#A7C4B5}
+label{font-size:15px;font-weight:600;line-height:1.55;color:#C8DED2;min-width:0}
+
+/* ---------- 卡片：深灰綠玻璃面板 ---------- */
+.card{
+  position:relative;min-width:0;margin-bottom:18px;padding:20px;
+  background:linear-gradient(165deg,rgba(24,48,39,.94),rgba(11,26,20,.96) 62%);
+  border:1px solid rgba(94,234,190,.20);border-radius:16px;color:#D3E6DC;
+  box-shadow:0 22px 48px rgba(0,0,0,.48),inset 0 1px 0 rgba(255,255,255,.07),inset 0 0 60px rgba(43,217,167,.035);
+  backdrop-filter:blur(10px);
+}
+.card::before{content:"";position:absolute;left:18px;right:18px;top:0;height:2px;border-radius:2px;
+  background:linear-gradient(90deg,transparent,rgba(43,217,167,.85),transparent)}
+.card::after{content:"";position:absolute;left:0;top:20px;bottom:20px;width:3px;border-radius:3px;
+  background:linear-gradient(180deg,transparent,rgba(43,217,167,.65),transparent)}
+.xt-secondary{background:linear-gradient(165deg,rgba(19,38,33,.94),rgba(9,22,19,.96) 62%);border-color:rgba(148,196,175,.22)}
+.xt-worker{padding:16px 20px;background:linear-gradient(120deg,rgba(8,26,20,.96),rgba(13,42,32,.94));border-color:rgba(43,217,167,.4)}
+.card.dry,.xt-step:has(.xt-dryopt input:checked){
+  background:linear-gradient(165deg,rgba(46,36,10,.95),rgba(28,22,7,.96) 62%);
+  border:2px dashed rgba(245,181,68,.75);box-shadow:0 22px 48px rgba(0,0,0,.48),0 0 26px rgba(245,181,68,.12)}
+
+/* ---------- 標題：編號＋發光線 ---------- */
+h2{display:flex;align-items:baseline;gap:10px;flex-wrap:nowrap;margin:0 0 14px;padding-bottom:12px;
+  font-size:19px;font-weight:700;line-height:1.42;letter-spacing:.03em;color:#fff;
+  border-bottom:1px solid rgba(43,217,167,.20);overflow-wrap:anywhere}
+h2::before{content:"▸";font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Microsoft JhengHei",monospace;color:#2BD9A7;text-shadow:0 0 12px rgba(43,217,167,.8)}
+h2::after{content:"";flex:1 1 28px;min-width:24px;height:1px;transform:translateY(-4px);
+  background:linear-gradient(90deg,rgba(43,217,167,.8),rgba(43,217,167,.12),transparent)}
+.xt-secondary h2{font-size:18px;color:#E4F2EA}
+h3{margin:20px 0 9px;font-size:16.5px;font-weight:700;line-height:1.48;letter-spacing:.02em;color:#fff;overflow-wrap:anywhere}
+h3::before{content:"// ";font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Microsoft JhengHei",monospace;font-size:13px;font-weight:700;color:#2BD9A7}
+.card>.sub,.xt-lock>.sub{border-left:3px solid rgba(43,217,167,.55);padding:6px 0 6px 12px;border-radius:0 8px 8px 0;
+  background:linear-gradient(90deg,rgba(43,217,167,.09),transparent 74%)}
+
+/* ---------- 下一步：指揮狀態帶 ---------- */
+.xt-guide{background:linear-gradient(135deg,rgba(6,22,17,.97),rgba(12,48,37,.95) 72%);
+  border:1.5px solid rgba(43,217,167,.55);box-shadow:0 24px 54px rgba(0,0,0,.55),0 0 34px rgba(43,217,167,.14)}
+#guide .now{margin:12px 0;padding:16px 18px;border-radius:12px;background:rgba(43,217,167,.08);
+  border:1px solid rgba(43,217,167,.4);border-left:5px solid #2BD9A7;box-shadow:inset 0 0 34px rgba(43,217,167,.07)}
+#guide .now .sub{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Microsoft JhengHei",monospace;font-size:13.5px;font-weight:700;letter-spacing:.12em;color:#7EE7C4}
+#guide .now b.do{display:block;margin:4px 0 12px;font-size:23px;font-weight:700;line-height:1.42;letter-spacing:.02em;color:#fff;
+  text-shadow:0 0 22px rgba(43,217,167,.30);overflow-wrap:anywhere}
+#guide [onclick^="guideGo("]{min-height:54px;padding:13px 30px;font-size:17px}
+#guide .then{border-top:1px solid rgba(148,196,175,.20);padding:13px 2px;font-size:15.5px;color:#D3E6DC}
+#guide .tip{font-size:15px;margin-top:5px;white-space:pre-wrap;color:#A7C4B5}
+#guide .tip.warn{color:#FF7A6B;font-weight:700}
+#guide details li{margin:5px 0}
+
+/* ---------- 按鈕 ---------- */
+button{font:inherit;font-size:15.5px;font-weight:600;line-height:1.45;letter-spacing:.03em;color:#fff;cursor:pointer;
+  min-height:48px;padding:12px 20px;border-radius:10px;border:1px solid rgba(43,217,167,.5);max-width:100%;
+  background:linear-gradient(180deg,#0E8768,#0B6B52);box-shadow:0 4px 16px rgba(11,107,82,.4),inset 0 1px 0 rgba(255,255,255,.22);
+  white-space:normal;overflow-wrap:anywhere;transition:box-shadow .15s,transform .1s}
+button:hover{box-shadow:0 4px 22px rgba(43,217,167,.45),inset 0 1px 0 rgba(255,255,255,.25)}
+button:active{transform:translateY(1px)}
+button.big{width:100%;min-height:60px;padding:15px;font-size:17.5px;font-weight:700;letter-spacing:.04em;border-radius:12px}
+button.green{background:linear-gradient(180deg,#0E8768,#0B7559)}
+.xt-real::before{content:"⚠ "}
+button.big,.xt-print,#guide [onclick^="guideGo("],.xt-answer-go{
+  background:linear-gradient(180deg,#0E8768,#0B7559);
+  box-shadow:0 0 0 1px rgba(43,217,167,.55),0 8px 26px rgba(11,117,89,.5),0 0 24px rgba(43,217,167,.22)}
+.xt-print{min-height:56px;padding:13px 32px;font-size:17px;font-weight:700}
+button.sec{background:rgba(255,255,255,.055);border:1px solid rgba(148,196,175,.45);color:#E4F2EA;box-shadow:none}
+button.sec:hover{border-color:#2BD9A7;box-shadow:0 0 16px rgba(43,217,167,.25)}
+button.dry{background:linear-gradient(180deg,#D99A16,#A87400);border-color:rgba(245,181,68,.7)}
+button:disabled{opacity:1;cursor:default;background:linear-gradient(180deg,#2A4A3E,#1E382E);border-color:rgba(148,196,175,.28);
+  color:#9FC4B4;box-shadow:none;text-shadow:none}
+button.sec:disabled{background:rgba(255,255,255,.04);color:#8FB0A0}
+#jobs .row:has(>.xt-confirm){display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.xt-confirm{width:100%;min-height:56px;font-size:17px;font-weight:700;letter-spacing:.04em;
+  background:rgba(255,122,107,.08)!important;border:2px solid #FF7A6B;color:#FFC9C2;
+  box-shadow:0 0 20px rgba(255,122,107,.16)}
+.xt-confirm:disabled{background:rgba(255,122,107,.05)!important;color:#C98A82;border-color:rgba(255,122,107,.45)}
+
+/* ---------- 欄位 ---------- */
+input[type=text],input[type=date],select,textarea{
+  font:inherit;font-size:16px;font-weight:500;line-height:1.5;color:#fff;min-height:50px;max-width:100%;min-width:0;
+  padding:11px 13px;border-radius:10px;border:1px solid rgba(148,196,175,.42);background:rgba(4,14,11,.72);
+  box-shadow:inset 0 2px 8px rgba(0,0,0,.45)}
+textarea{width:100%;line-height:1.65}
+input:focus,select:focus,textarea:focus{outline:2px solid rgba(43,217,167,.75);outline-offset:1px;border-color:#2BD9A7;
+  box-shadow:0 0 18px rgba(43,217,167,.28),inset 0 2px 8px rgba(0,0,0,.45)}
+input::placeholder,textarea::placeholder{color:#7E9C8D}
+input.bad{border-color:#FF7A6B;background:rgba(80,20,16,.5)}
+input[type=checkbox]{width:23px;height:23px;flex:none;accent-color:#12A37E;vertical-align:-5px}
+input[inputmode=numeric],input[type=date],#mmdd,#windowDays{font-weight:700;text-align:center}
+#shipFrom,#shipTo{width:176px}
+#run1{width:100%}
+label:has(>#run1){flex:1 1 100%}
+.tag-dry{display:inline-block;margin-left:10px;padding:4px 14px;border-radius:99px;vertical-align:2px;
+  background:linear-gradient(180deg,#F5C518,#D99A16);color:#33260A;font-size:13.5px;font-weight:700;letter-spacing:.06em;
+  box-shadow:0 0 16px rgba(245,197,24,.35)}
+.tag-dry.hide{display:none!important}
+.xt-dryopt,.xt-retryopt{display:inline-flex;align-items:center;gap:9px;min-height:50px;padding:10px 16px;border-radius:10px;font-weight:700;font-size:15px}
+label.sub.xt-dryopt{background:rgba(245,181,68,.13);border:1.5px dashed rgba(245,181,68,.8);color:#FFE1A8}
+label.sub.xt-retryopt{background:rgba(96,165,250,.12);border:1.5px solid rgba(96,165,250,.65);color:#BFDBFE}
+
+/* ---------- 狀態 pill ---------- */
+.pill{display:inline-block;padding:5px 14px;border-radius:99px;border:1px solid currentColor;background:rgba(255,255,255,.05);
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Microsoft JhengHei",monospace;font-size:13.5px;font-weight:700;letter-spacing:.06em;white-space:nowrap}
+.pill::before{content:"● ";font-size:9px;vertical-align:2px}
+.pill.ok{color:#A7F3D0;box-shadow:0 0 14px rgba(52,211,153,.22)}
+.pill.warn{color:#FFE1A8;box-shadow:0 0 14px rgba(245,181,68,.22)}
+.pill.bad{color:#FFC9C2;box-shadow:0 0 14px rgba(255,122,107,.25)}
+
+/* ---------- 步驟軌道 ---------- */
+ol.steps{list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:9px;padding:0;margin:16px 0 8px}
+ol.steps li{position:relative;padding:11px 12px 11px 34px;border-radius:10px;font-size:14.5px;font-weight:600;line-height:1.5;
+  letter-spacing:.02em;overflow-wrap:anywhere;background:rgba(255,255,255,.045);border:1px solid rgba(148,196,175,.24);color:#B9D2C6}
+ol.steps li::before{content:"○";position:absolute;left:12px;top:50%;transform:translateY(-50%);
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Microsoft JhengHei",monospace;font-size:13px;color:#8FB0A0}
+ol.steps li.st-static{color:#D3E6DC}
+ol.steps li.st-run{background:linear-gradient(135deg,rgba(43,217,167,.24),rgba(11,80,62,.55));color:#fff;
+  border:1.5px solid #2BD9A7;box-shadow:0 0 22px rgba(43,217,167,.35)}
+ol.steps li.st-run::before{content:"●";color:#2BD9A7;text-shadow:0 0 10px #2BD9A7}
+ol.steps li.st-ok{background:rgba(52,211,153,.13);color:#A7F3D0;border-color:rgba(52,211,153,.45)}
+ol.steps li.st-ok::before{content:"✓";color:#34D399;font-weight:700}
+ol.steps li.st-warn{background:rgba(245,181,68,.15);color:#FFE1A8;border:1.5px solid #F5B544}
+ol.steps li.st-warn::before{content:"▲";color:#F5B544}
+ol.steps li.st-fail{background:rgba(255,122,107,.14);color:#FFC9C2;border:1.5px solid #FF7A6B;font-weight:700}
+ol.steps li.st-fail::before{content:"✕";color:#FF7A6B;font-weight:700}
+ol.steps li.st-skip{opacity:.62}
+
+/* ---------- ⏸ 等人決定：琥珀警示控制台（全頁最醒目） ---------- */
+.ask{margin:16px 0;padding:18px;border-radius:14px;color:#FFF3D6;
+  background:linear-gradient(170deg,rgba(58,42,8,.97),rgba(34,25,5,.97));
+  border:2px solid #F5B544;box-shadow:0 0 0 1px rgba(245,181,68,.35),0 18px 44px rgba(0,0,0,.55),0 0 36px rgba(245,181,68,.20)}
+.ask>b{font-size:19.5px;font-weight:700;line-height:1.45;letter-spacing:.02em;color:#FFD166;
+  text-shadow:0 0 18px rgba(245,181,68,.4);overflow-wrap:anywhere}
+.ask .sub,.ask label{color:#F0DFA8}
+.ask img{display:block;margin:10px 0;border:1px solid rgba(245,181,68,.5);border-radius:8px;image-rendering:pixelated;height:60px}
+.ask .row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.xt-answer-go,.xt-answer-stop{min-height:60px;font-size:18px;font-weight:700;letter-spacing:.05em}
+.xt-answer-stop{background:rgba(255,122,107,.08);border:2px solid #E0655A;color:#FFC9C2;box-shadow:0 0 18px rgba(255,122,107,.16)}
+
+/* ---------- 提醒／警告（深底） ---------- */
+.note{margin:12px 0;padding:14px 16px;border-radius:12px;font-size:15.5px;line-height:1.66;white-space:pre-wrap;overflow-wrap:anywhere;
+  color:#FFE1A8;background:linear-gradient(120deg,rgba(245,181,68,.16),rgba(245,181,68,.06));
+  border:1px solid rgba(245,181,68,.45);border-left:5px solid #F5B544}
+.note.bad{color:#FFC9C2;background:linear-gradient(120deg,rgba(255,122,107,.17),rgba(255,122,107,.06));
+  border-color:rgba(255,122,107,.5);border-left-color:#FF7A6B}
+.note b{font-size:16.5px}
+.why{margin-top:12px;padding:11px 14px;border-radius:10px;font-size:15px;font-weight:700;color:#FFE1A8;
+  background:linear-gradient(90deg,rgba(245,181,68,.16),transparent 82%);border-left:4px solid #F5B544}
+.why:empty{display:none}
+.ferr{margin-top:5px;padding:8px 12px;border-radius:8px;font-size:14.5px;font-weight:700;color:#FFC9C2;
+  background:linear-gradient(90deg,rgba(255,122,107,.15),transparent 82%);border-left:4px solid #FF7A6B}
+.ferr:empty{display:none;padding:0;border:0}
+.fwarn,.lock{font-size:14.5px;font-weight:700;color:#FFE1A8}
+.shot{max-width:100%;border:1px solid rgba(94,234,190,.20);border-radius:10px;margin-top:8px}
+
+/* ---------- 明細數據列／表格 ---------- */
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:15.5px;color:#D3E6DC}
+th{padding:10px 8px;text-align:left;vertical-align:top;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Microsoft JhengHei",monospace;font-size:13px;font-weight:700;
+  letter-spacing:.10em;color:#7EE7C4;border-bottom:1.5px solid rgba(43,217,167,.45)}
+td{padding:12px 8px;text-align:left;vertical-align:top;overflow-wrap:anywhere;border-bottom:1px solid rgba(148,196,175,.16)}
+td:first-child{font-weight:600;color:#E4F2EA}
+td b{font-size:16.5px}
+tbody tr:hover td{background:rgba(43,217,167,.06)}
+#jobs .card>.row>b{font-size:17px;letter-spacing:.03em}
+#jobs .card>.row>b::before{content:"▸ ";font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Microsoft JhengHei",monospace;color:#2BD9A7}
+#jobs .card>.sub{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Microsoft JhengHei",monospace;font-size:13.5px;letter-spacing:.04em;color:#8FB0A0}
+#jobs .card>.sub::before{content:"LOG · ";color:#2BD9A7;font-weight:700;letter-spacing:.16em}
+#chgBox table{table-layout:fixed}
+#chgBox th:nth-child(1),#chgBox td:nth-child(1){width:42%}
+#chgBox th:nth-child(2),#chgBox td:nth-child(2){width:16%;text-align:center}
+#chgBox th:nth-child(3),#chgBox td:nth-child(3){width:20%}
+#chgBox th:nth-child(4),#chgBox td:nth-child(4){width:22%}
+#chgBox td input{width:100%!important;min-width:0;padding:11px 6px}
+#chgBox td button{white-space:nowrap;min-width:62px;width:100%;padding:12px 8px}
+pre.log{margin:10px 0 0;padding:14px;border-radius:12px;max-height:280px;overflow:auto;white-space:pre-wrap;
+  background:#030A07;color:#A7E8D2;border:1px solid rgba(43,217,167,.35);
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Microsoft JhengHei",monospace;font-size:13.5px;line-height:1.7;box-shadow:inset 0 0 34px rgba(0,0,0,.65)}
+
+/* ---------- 展開收合 ---------- */
+details{margin-top:12px}
+details summary{list-style:none;cursor:pointer;width:fit-content;max-width:100%;min-height:46px;
+  display:inline-flex;align-items:center;padding:9px 16px 9px 14px;border-radius:99px;
+  border:1px solid rgba(43,217,167,.42);background:rgba(43,217,167,.07);color:#DFF3EA;
+  font-size:14.5px;font-weight:600;letter-spacing:.03em;transition:border-color .15s,box-shadow .15s}
+details summary::-webkit-details-marker{display:none}
+details summary::before{content:"＋";font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Microsoft JhengHei",monospace;font-weight:700;color:#2BD9A7;margin-right:9px}
+details[open]>summary{border-color:#2BD9A7;box-shadow:0 0 18px rgba(43,217,167,.25)}
+details[open]>summary::before{content:"－"}
+details>div,details>ol{border-left:1px dashed rgba(43,217,167,.4);margin-left:14px;padding-left:18px}
+details li{margin:5px 0}
+
+/* ---------- 新版提醒／頁尾 ---------- */
+#newVer{position:sticky;top:0;z-index:60;display:flex;gap:14px 20px;align-items:center;justify-content:center;flex-wrap:wrap;
+  padding:18px;background:linear-gradient(120deg,#7A1610,#A11D14);color:#fff;box-shadow:0 8px 28px rgba(0,0,0,.55)}
+#newVer.hide{display:none!important}
+#newVer b{display:block;font-size:24px;line-height:1.38}
+#newVer span{font-size:15px;line-height:1.6}
+#newVer button{background:#fff;color:#A11D14;border-color:#fff;font-size:19px;font-weight:700;padding:14px 28px}
+html.embedded header h1,html.embedded #loginBtn,html.embedded #who{display:none}
+html.embedded header{padding:10px 14px}
+footer.ver{display:flex;align-items:center;justify-content:center;gap:16px;padding:10px 14px 38px;
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Microsoft JhengHei",monospace;font-size:12.5px;letter-spacing:.16em;color:rgba(167,196,181,.9)}
+footer.ver::before,footer.ver::after{content:"";height:1px;flex:0 1 170px;
+  background:linear-gradient(90deg,transparent,rgba(43,217,167,.55))}
+footer.ver::after{background:linear-gradient(90deg,rgba(43,217,167,.55),transparent)}
+footer.ver #ver{color:#7EE7C4;text-shadow:0 0 14px rgba(43,217,167,.45)}
+:focus-visible{outline:2px solid #2BD9A7;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}button,details summary{transition:none}button:active{transform:none}}
+
+/* ---------- 手機 390 ---------- */
+@media (max-width:560px){
+  main{padding:18px 11px 34px}
+  main::before{font-size:9.5px;letter-spacing:.20em;margin-bottom:13px;overflow-wrap:anywhere}
+  main::after{display:none}
+  header{padding:12px}
+  header h1{font-size:18px}
+  header h1::after{display:none}
+  header .row{margin-left:0}
+  nav.tabs button{padding:10px 12px;font-size:15px}
+  .card{padding:17px 15px;margin-bottom:15px;border-radius:14px}
+  h2{font-size:17.5px;gap:7px}
+  h3{font-size:16px}
+  #guide .now b.do{font-size:20.5px}
+  .ask{padding:15px}
+  .ask>b{font-size:18px}
+  .xt-answer-go,.xt-answer-stop{font-size:17px;padding-left:8px;padding-right:8px}
+  ol.steps{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  ol.steps li{font-size:14px;padding-left:31px}
+  #shipFrom,#shipTo{width:152px}
+  label:has(>#shipFrom),label:has(>#shipTo){flex:1 1 152px}
+  #hctDate{width:100%!important}
+  td,th{padding:11px 5px}
+  #chgBox td button{min-width:56px;padding:12px 5px}
+  footer.ver{gap:10px;letter-spacing:.10em}
+  footer.ver::before,footer.ver::after{flex-basis:44px}
+}
+@media (min-width:1024px){main{max-width:1140px}ol.steps{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}}
+button.dry.xt-real::before{content:""}   /* 試跑不會真的執行，不顯示 ⚠ */
 </style>
 </head>
 <body>
@@ -85,7 +326,7 @@
   <div class="row"><span id="who" class="sub"></span><button id="loginBtn" class="sec">Google 登入</button></div>
 </header>
 <main>
-  <div class="card">
+  <div class="card xt-worker">
     <div class="row" style="justify-content:space-between">
       <div>工作程式：<span id="worker" class="pill">⚪ 未登入（登入後才能查看）</span></div>
     </div>
@@ -93,11 +334,11 @@
   </div>
 
   <section id="v-ship">
-    <div class="card hide" id="chg">
+    <div class="card hide xt-secondary" id="chg">
       <h2>📝 心茶改單</h2>
       <div id="chgBox"></div>
     </div>
-    <div class="card" id="trk">
+    <div class="card xt-secondary" id="trk">
       <h2>🔎 查單子在哪</h2>
       <div class="sub">廠商來問時，把單號貼上來。可以一次貼好幾張。</div>
       <textarea id="trkQ" rows="2" style="width:100%;margin-top:6px" placeholder="例：20261228042455191" aria-label="要查的單號"></textarea>
@@ -105,7 +346,7 @@
       <div id="trkA" aria-live="polite"></div>
       <div id="trkBox"></div>
     </div>
-    <div class="card hide" id="guide">
+    <div class="card hide xt-guide" id="guide">
       <h2>👉 下一步</h2>
       <div id="guideBox"></div>
       <details class="sub"><summary>跳日出貨、補單據要怎麼做</summary>
@@ -124,12 +365,12 @@
         <li>有追加新單或只重傳無庫存：先把上一次的送印、確認出貨，不然上一次的單不會出現在新的列印檔裡。</li></ol>
       </details>
     </div>
-    <div class="card" id="card1">
+    <div class="card xt-step xt-step1" id="card1">
       <h2>① 收到心茶通知 → 出貨開始<span id="dryTag1" class="tag-dry hide">試跑模式</span></h2>
       <div class="row" style="margin-bottom:10px">
         <label>抓未來幾天的訂單 <input type="text" id="windowDays" inputmode="numeric" style="width:60px"> 天</label>
         <label>時段 <select id="label"><option value="">（一天一次）</option><option>上午</option><option>中午</option><option>下午</option></select></label>
-        <label class="sub"><input type="checkbox" id="dry1"> 試跑（只下載、檢查，不動 BPM／SG／新竹／禮盒）</label>
+        <label class="sub xt-dryopt"><input type="checkbox" id="dry1"> 試跑（只下載、檢查，不動 BPM／SG／新竹／禮盒）</label>
       </div>
       <div id="err_windowDays" class="ferr" style="margin:-6px 0 8px"></div>
       <div id="err_label" class="ferr" style="margin:-6px 0 8px"></div>
@@ -142,7 +383,7 @@
         <div class="row" style="margin-top:6px">新竹出貨日期（測試用，平常留空）<input type="text" id="hctDate" placeholder="留空＝自動用出廠日" style="width:170px"></div>
         <div id="err_hctDate" class="ferr"></div>
       </details>
-      <button id="start1" class="big" disabled>出貨開始</button>
+      <button id="start1" class="big xt-real" disabled>出貨開始</button>
       <div id="why1" class="why"></div>
       <div id="live1" role="status" aria-live="polite"></div>
       <div class="sub" id="wdHint" style="margin-top:6px"></div>
@@ -150,25 +391,25 @@
       <details class="sub"><summary>ⓘ 這段在做什麼</summary><div style="margin-top:6px">依序：BPM 總表 → 禮盒增加數 → 建 SG 採購單並列印（同仁可以開始做）→ 物流表 → 批次確認 → 整單 → 新竹上傳與託運單 → Drive 抓今天的 PDF。<br>同一天第二次以後的通知請選時段（上午／中午／下午）。<br>資料夾：先用今天的「心茶MMDD」；今天的資料夾已經是別的出廠日，就改用出廠日命名（例 下午包 12/1 → 心茶1201）。新竹出貨日期＝出廠日。</div></details>
     </div>
 
-    <div class="card" id="card2">
+    <div class="card xt-step xt-step2" id="card2">
       <h2>② 同仁做完、SG 已接收 → 第 2 段<span id="dryTag2" class="tag-dry hide">試跑模式</span></h2>
       <div class="row" style="margin-bottom:10px">
         <label>第 1 段那次 <select id="run1" style="max-width:100%"><option value="">（讀取中）</option></select></label>
-        <label class="sub"><input type="checkbox" id="dry2"> 試跑（只檢查，不入庫、不上傳）</label>
-        <label class="sub"><input type="checkbox" id="retry2"> 只重傳無庫存（不傳新的 SG出）</label>
+        <label class="sub xt-dryopt"><input type="checkbox" id="dry2"> 試跑（只檢查，不入庫、不上傳）</label>
+        <label class="sub xt-retryopt"><input type="checkbox" id="retry2"> 只重傳無庫存（不傳新的 SG出）</label>
       </div>
       <details class="sub" style="margin-bottom:10px"><summary>進階</summary>
         <div class="row" style="margin-top:6px"><label>直接打資料夾 MMDD（選單選「用這裡的 MMDD」才會用）<input type="text" id="mmdd" maxlength="4" inputmode="numeric" style="width:80px"></label></div>
         <div id="err_mmdd" class="ferr"></div>
       </details>
-      <button id="start2" class="big green" disabled>採購回報完成 → 開始第 2 段</button>
+      <button id="start2" class="big green xt-real" disabled>採購回報完成 → 開始第 2 段</button>
       <div id="why2" class="why"></div>
       <div id="live2" role="status" aria-live="polite"></div>
       <div id="steps2"></div>
       <details class="sub"><summary>ⓘ 這段在做什麼</summary><div style="margin-top:6px">依序：SG 入庫 → SG出 上傳（含無庫存舊單）→ 拆可出貨／無庫存 → 託運單裁切 → 比對 → 產生列印檔。做完停下來等「送印」、「確認出貨」。<br>「只重傳無庫存」：新接收入庫、要補無庫存單時用，只把無庫存資料夾的單重傳，當成新的一批。</div></details>
     </div>
 
-    <div class="card">
+    <div class="card xt-lock">
       <h2>③ 結案已入庫的 B2C 採購單</h2>
       <div class="sub" style="margin-bottom:10px">第 2 段入庫完會自動把「全部接收、全部入庫」的心茶B2C 採購單標記為已完成。這裡是補做：掃全部還沒標記完成的，先列清單，你按確認才標記（不能復原）。收不滿或沒入完的只列出來，請到 SG 手動處理。B2B 採購單不在這裡，由 B2B 回報系統自動處理。</div>
       <button id="lockScan" class="sec" disabled>🔒 掃描可以結案的採購單</button>
@@ -202,7 +443,7 @@ const firebaseConfig = {
   messagingSenderId: "175590672953",
   appId: "1:175590672953:web:6304ddce7b45b191529be8"
 };
-const VERSION = 'xintea-ship-2026-12-31-2';
+const VERSION = 'xintea-ship-2027-01-01-2';
 firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth(), db = firebase.firestore();
 const COL = 'xintea_b2b_jobs';
@@ -943,7 +1184,7 @@ function renderAsk(j) {
   if (locked) h += `<div class="lock">🔒 這個決定只限管理者</div>`;
   else if (a.kind === 'screen') h += `<div class="sub">📱 已跳出畫面視窗；縮小了的話按右下角「工作程式需要操作」。</div>`;
   else if (a.kind === 'captcha') h += `<img src="${esc(a.img)}" alt="驗證碼"><div class="row"><input type="text" id="ans_${esc(a.id)}" inputmode="numeric" autocomplete="off" style="width:120px" onkeydown="if(event.key==='Enter')answer('${j.id}','${esc(a.id)}')"><button onclick="answer('${j.id}','${esc(a.id)}')">送出驗證碼</button></div><div class="sub">在這裡輸入，或直接在工作程式 Chrome 的新竹分頁登入都可以（擇一就好）</div>`;
-  else h += `<div class="row">${(a.options || []).map((o) => `<button class="${o === '停止' ? 'sec' : ''}" onclick="answer('${j.id}','${esc(a.id)}',${esc(JSON.stringify(o))})">${esc(o)}</button>`).join('')}</div>`;
+  else h += `<div class="row">${(a.options || []).map((o) => `<button class="${o === '停止' ? 'sec xt-answer-stop' : 'xt-answer-go'}" onclick="answer('${j.id}','${esc(a.id)}',${esc(JSON.stringify(o))})">${esc(o)}</button>`).join('')}</div>`;
   return h + '</div></div>';
 }
 const stepIcon = (v) => !v ? '' : v.ok ? '✅' : '⚠';
@@ -1069,9 +1310,9 @@ function renderShip(j) {
     const rP = jobWhy('print', j.status !== 'done' ? '等第 2 段跑完才能送印' : printJob && printJob.status !== 'error' ? (printed ? '已經送印過了' : '送印排隊／執行中，等它跑完') : '');
     const rC = jobWhy('confirmShip', confJob && confJob.status !== 'error' ? (confJob.status === 'done' ? '已經確認出貨了' : '確認出貨排隊／執行中，等它跑完') : !printed ? '要先送印完成才能確認出貨' : '');
     h += `<div class="row" style="margin-top:10px">
-      <button onclick="doPrint('${j.id}', ${printJob && printJob.status === 'error' ? 'true' : 'false'})" ${rP ? 'disabled' : ''}>${printJob && printJob.status === 'error' ? '🖨 補印失敗的檔' : '🖨 送印'}</button>
+      <button class="xt-real xt-print" onclick="doPrint('${j.id}', ${printJob && printJob.status === 'error' ? 'true' : 'false'})" ${rP ? 'disabled' : ''}>${printJob && printJob.status === 'error' ? '🖨 補印失敗的檔' : '🖨 送印'}</button>
       ${printJob ? statusPill(printJob) : ''}
-      <button class="green" onclick="doConfirm('${j.id}', ${s && s.match ? s.match.checked : 0})" ${rC ? 'disabled' : ''}>✅ 確認出貨</button>
+      <button class="green xt-confirm" onclick="doConfirm('${j.id}', ${s && s.match ? s.match.checked : 0})" ${rC ? 'disabled' : ''}>✅ 確認出貨</button>
       ${confJob ? statusPill(confJob) : ''}</div>${whyLine('送印', rP)}${whyLine('確認出貨', rC)}`;
     for (const k of [printJob, confJob].filter(Boolean)) if (k.error) h += `<div class="note bad">❌ ${esc(k.error)}</div>`;
   }
