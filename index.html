@@ -9,98 +9,399 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
 <script src="load-calc.js?v=2026-12-29-7"></script>
 <style>
-  :root { --line:#e3e6ea; --ink:#1d2329; --sub:#66707a; --pri:#2b6cb0; }
-  * { box-sizing: border-box; }
-  html, body { margin:0; height:100%; }
-  body { font-family: -apple-system, "Microsoft JhengHei", "Noto Sans TC", sans-serif; color:var(--ink); background:#f6f7f9; display:flex; flex-direction:column; }
-  header { flex:none; background:#fff; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:10px; padding:8px 12px; flex-wrap:wrap; }
-  header h1 { font-size:16px; margin:0 6px 0 0; white-space:nowrap; }
-  nav { display:flex; gap:6px; overflow-x:auto; flex:1; }
-  nav a { flex:none; text-decoration:none; color:var(--ink); background:#eef1f4; padding:8px 14px; border-radius:8px; font-size:14px; white-space:nowrap; }
-  nav a.on { background:var(--pri); color:#fff; }
-  #pop { font-size:12px; color:var(--sub); text-decoration:none; white-space:nowrap; }
-  #frames { flex:1; position:relative; min-height:0; }
-  #frames iframe { position:absolute; inset:0; width:100%; height:100%; border:0; background:#fff; display:none; }
-  #frames iframe.on { display:block; }
-  .ver { font-size:11px; color:var(--sub); }
-  #note { flex:none; display:none; background:#fff8e1; color:#7a5b00; font-size:13px; padding:6px 12px; border-bottom:1px solid #f0e0a8; }
-  #note.on { display:block; }
-  .acct { display:flex; align-items:center; gap:8px; margin-left:auto; }
-  #hubWho { font-size:12px; color:var(--sub); max-width:140px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  #hubLogin { font:inherit; font-size:13px; border:0; border-radius:8px; padding:7px 12px; background:var(--pri); color:#fff; cursor:pointer; white-space:nowrap; }
-  #hubLogin.out { background:#eef1f4; color:var(--ink); }
-  /* 2026-12-28 產能燈號 */
-  nav { flex:0 1 auto; }
-  #load { flex:0 1 auto; display:none; align-items:center; gap:12px; font:inherit; font-size:13px; color:var(--ink); background:#fff; border:1px solid var(--line); border-radius:8px; padding:7px 12px; cursor:pointer; white-space:nowrap; }
-  #load.on { display:flex; }
-  #load:hover { border-color:var(--pri); }
-  #load .c { display:flex; align-items:center; gap:5px; }
-  #load b { font-variant-numeric:tabular-nums; }
-  .lamp { width:12px; height:12px; border-radius:50%; flex:none; background:#a7afb8; }
-  .lamp.green { background:#2e9e5b; } .lamp.yellow { background:#f0b400; } .lamp.red { background:#d93636; }
-  .pct.green { color:#1d7a43; } .pct.yellow { color:#8a6100; } .pct.red { color:#c22626; } .pct.gray { color:var(--sub); }
-  #loadBack { position:fixed; inset:0; background:rgba(20,28,36,.35); z-index:20; display:none; }
-  #loadBack.on { display:block; }
-  #loadPanel { position:absolute; top:0; right:0; bottom:0; width:min(680px,100%); background:#fff; overflow-y:auto; padding:16px 18px 40px; font-size:14px; line-height:1.55; }
-  #loadPanel .top { display:flex; justify-content:space-between; align-items:center; position:sticky; top:-16px; background:#fff; padding:8px 0; margin-top:-8px; }
-  #loadPanel h2 { font-size:18px; margin:0; } #loadPanel h3 { font-size:15px; margin:22px 0 6px; }
-  #loadPanel .x, #loadPanel .btn { font:inherit; border:0; border-radius:8px; background:#eef1f4; color:var(--ink); padding:8px 14px; cursor:pointer; }
-  #loadPanel .btn.pri { background:var(--pri); color:#fff; }
-  #loadPanel .say { border-left:5px solid #a7afb8; background:#f6f7f9; padding:9px 12px; margin:6px 0; border-radius:4px; }
-  #loadPanel .say.green { border-color:#2e9e5b; } #loadPanel .say.yellow { border-color:#f0b400; } #loadPanel .say.red { border-color:#d93636; }
-  #loadPanel .big { border-left:6px solid #a7afb8; background:#f6f7f9; border-radius:6px; padding:12px 14px; margin:10px 0; font-size:15px; }
-  #loadPanel .big strong { display:block; font-size:17px; margin-bottom:3px; }
-  #loadPanel .big.green { border-color:#2e9e5b; background:#eef8f1; } #loadPanel .big.yellow { border-color:#f0b400; background:#fff9e6; } #loadPanel .big.red { border-color:#d93636; background:#fdeeee; }
-  #loadPanel ol.do { list-style:none; margin:0; padding:0; }
-  #loadPanel ol.do li { display:flex; gap:10px; align-items:baseline; padding:9px 2px; border-bottom:1px solid var(--line); }
-  #loadPanel ol.do .n { flex:1; min-width:0; } #loadPanel ol.do .n b { font-size:15.5px; } #loadPanel ol.do .q { text-align:right; white-space:nowrap; } #loadPanel ol.do .q b { font-size:17px; }
-  #loadPanel ol.do .no { width:24px; color:var(--sub); flex:none; }
-  #loadPanel details { margin-top:14px; } #loadPanel summary { cursor:pointer; font-weight:600; font-size:15px; padding:8px 0; }
-  #loadPanel .tag { display:inline-block; font-size:12px; font-weight:600; border-radius:4px; padding:1px 6px; background:#eef1f4; } #loadPanel .tag.red { background:#d93636; color:#fff; }
-  #loadPanel .wrap { overflow-x:auto; }
-  #loadPanel .sum { border:1px solid var(--line); border-radius:8px; padding:12px 14px; margin:10px 0; font-size:15px; } #loadPanel .sum strong { display:block; font-size:19px; margin:2px 0; }
-  #loadPanel table.rd td, #loadPanel table.rd th { text-align:right; } #loadPanel table.rd td:first-child, #loadPanel table.rd th:first-child { text-align:left; } #loadPanel table.rd tr.first td { font-weight:600; background:#f6f7f9; }
-  #loadPanel table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums; }
-  #loadPanel th, #loadPanel td { padding:6px 8px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; }
-  #loadPanel th { font-weight:600; color:var(--sub); font-size:12px; } #loadPanel th:first-child, #loadPanel td:first-child { text-align:left; }
-  #loadPanel .mut { color:var(--sub); font-size:12.5px; } #loadPanel .warn { background:#fff8e1; color:#6b4f00; border-radius:6px; padding:8px 10px; margin:6px 0; }
-  #loadPanel input { font:inherit; padding:7px 8px; border:1px solid #c9d0d7; border-radius:6px; width:110px; } #loadPanel input[type=date] { width:155px; }
-  #loadPanel .f { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:8px 0; }
-  nav a .short { display:none; }
-  @media (max-width: 1279px) { #load { order:5; } }
-  /* 平板／窄桌機：分頁改短字，四個都放得下（不用橫向捲動） */
-  @media (min-width: 640px) and (max-width: 1023px) {
-    nav a .full { display:none; }
-    nav a .short { display:inline; margin-left:4px; }
-    nav { gap:4px; }
-    nav a { padding:8px 9px; }
-    #pop { font-size:11px; }
-    #load { width:100%; justify-content:center; padding:5px 10px; }
+/* ============================================================
+   心茶 1-工作台外框 — 照 2-出貨科技版 v3 深色系統（整份重寫，非疊加）
+   只換樣式區塊，標記與尾端模擬程式完全不動。
+   紅等於遲到或出錯，黃等於要注意，綠等於正常，灰等於資料未更新，
+   燈號旁一律有文字說明，不只靠顏色分辨。
+   字體六級：頁標 20 粗體、卡標 19 粗體、區塊 16.5 粗體、
+   內文 15.5、說明 13.5、標籤 12.5 粗體加字距；數字等寬對齊。
+   色碼全部寫死，不使用 CSS 變數。
+   ============================================================ */
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+html{overflow-x:hidden;background:#050D0A}
+body{
+  display:flex;flex-direction:column;overflow-x:hidden;
+  font-family:"PingFang TC","Microsoft JhengHei","Noto Sans TC",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  font-size:15.5px;line-height:1.6;letter-spacing:.01em;color:#EAF6F0;
+  font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1000px 420px at 88% -140px,rgba(43,217,167,.20),transparent 62%),
+    radial-gradient(760px 420px at -12% 320px,rgba(14,159,122,.16),transparent 64%),
+    linear-gradient(rgba(43,217,167,.04) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(43,217,167,.04) 1px,transparent 1px),
+    linear-gradient(180deg,#071410 0%,#05100C 420px,#040B08 100%);
+  background-size:auto,auto,36px 36px,36px 36px,auto;
+  background-attachment:fixed;
+}
+::selection{background:rgba(43,217,167,.45);color:#03130C}
+b,strong{font-weight:700;color:#FFFFFF}
+a{color:#7EE7C4}
+button{font-family:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid #2BD9A7;outline-offset:2px}
+
+/* ---------- 頂欄：控制台指揮列（桌面頁籤在頂部） ---------- */
+header{
+  flex:none;position:relative;z-index:30;
+  display:flex;align-items:center;gap:10px 12px;flex-wrap:wrap;
+  padding:12px 16px;min-width:0;
+  background:linear-gradient(120deg,rgba(4,13,10,.97),rgba(8,30,23,.96) 58%,rgba(10,46,35,.96));
+  border-bottom:1px solid rgba(43,217,167,.45);
+  box-shadow:0 10px 34px rgba(0,0,0,.5),0 1px 0 rgba(43,217,167,.18);
+}
+header h1{
+  margin:0;font-size:20px;font-weight:700;line-height:1.35;letter-spacing:.04em;
+  color:#FFFFFF;white-space:nowrap;
+  text-shadow:0 0 20px rgba(43,217,167,.35);
+}
+header h1::after{
+  content:"HUB CONSOLE";display:inline-block;margin-left:12px;padding:3px 9px;
+  border:1px solid rgba(43,217,167,.55);border-radius:6px;
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Microsoft JhengHei",monospace;
+  font-size:11px;font-weight:700;letter-spacing:.28em;color:#2BD9A7;
+  vertical-align:3px;background:rgba(43,217,167,.08);
+}
+nav#nav{
+  display:flex;gap:6px;padding:5px;min-width:0;flex:0 1 auto;
+  border:1px solid rgba(43,217,167,.32);border-radius:12px;
+  background:rgba(255,255,255,.045);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.07);
+}
+nav#nav a{
+  flex:none;display:inline-flex;align-items:center;gap:2px;
+  min-height:46px;padding:9px 14px;border-radius:8px;
+  border:1px solid transparent;background:transparent;
+  color:#CDE6D9;font-size:15.5px;font-weight:600;letter-spacing:.03em;
+  line-height:1.4;text-decoration:none;white-space:nowrap;
+}
+nav#nav a:hover{color:#FFFFFF;background:rgba(43,217,167,.10)}
+nav#nav a.on{
+  background:linear-gradient(180deg,rgba(43,217,167,.32),rgba(14,159,122,.26));
+  border-color:#2BD9A7;color:#FFFFFF;
+  box-shadow:0 0 18px rgba(43,217,167,.35),inset 0 0 0 1px rgba(43,217,167,.25);
+}
+nav#nav a .short{display:none}
+#pop{
+  display:inline-flex;align-items:center;min-height:44px;padding:8px 6px;
+  font-size:13.5px;font-weight:600;color:#A9F0D6;text-decoration:none;white-space:nowrap;
+}
+#pop:hover{color:#FFFFFF;text-shadow:0 0 12px rgba(43,217,167,.55)}
+
+/* ---------- 登入狀態：姓名膠囊加登入或登出鈕，一眼分明 ---------- */
+.acct{
+  display:flex;align-items:center;gap:8px;margin-left:auto;min-width:0;
+  padding:4px 4px 4px 12px;border-radius:99px;
+  border:1px solid rgba(245,181,68,.55);background:rgba(66,44,6,.55);
+}
+.acct:has(#hubLogin.out){border-color:rgba(43,217,167,.5);background:rgba(43,217,167,.08)}
+#hubWho{
+  font-size:13.5px;font-weight:700;letter-spacing:.04em;color:#FFEDC4;
+  max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+#hubWho::before{content:"● ";font-size:9px;vertical-align:2px;color:#F5B544}
+.acct:has(#hubLogin.out) #hubWho{color:#EAF6F0}
+.acct:has(#hubLogin.out) #hubWho::before{color:#2BD9A7}
+#hubLogin{
+  min-height:44px;padding:9px 18px;border-radius:99px;white-space:nowrap;
+  border:1px solid rgba(43,217,167,.7);
+  background:linear-gradient(180deg,#0E8768,#0B7A5E);color:#FFFFFF;
+  font-size:15.5px;font-weight:700;letter-spacing:.03em;line-height:1.4;
+  box-shadow:0 8px 22px rgba(14,159,122,.35),inset 0 1px 0 rgba(255,255,255,.25);
+}
+#hubLogin.out{
+  background:rgba(255,255,255,.10);border-color:rgba(168,214,193,.45);
+  color:#EAF6F0;box-shadow:none;
+}
+#hubLogin:active{transform:translateY(1px)}
+
+/* ---------- 產能燈號條：紅綠灰燈加文字，不只靠顏色 ---------- */
+#load{
+  flex:1 1 540px;min-width:0;display:none;align-items:center;flex-wrap:wrap;
+  gap:8px 16px;min-height:52px;padding:9px 16px;border-radius:12px;
+  border:1px solid rgba(94,234,190,.35);
+  background:linear-gradient(120deg,rgba(8,26,20,.96),rgba(13,42,32,.94));
+  color:#EAF6F0;font-size:15.5px;line-height:1.5;text-align:left;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 10px 26px rgba(0,0,0,.35);
+}
+#load.on{display:flex}
+#load:hover{border-color:#2BD9A7;box-shadow:0 0 18px rgba(43,217,167,.25),inset 0 1px 0 rgba(255,255,255,.07)}
+#load .c{display:inline-flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap}
+#load b{font-variant-numeric:tabular-nums;color:#FFFFFF}
+.lamp{
+  width:14px;height:14px;border-radius:50%;flex:none;
+  background:#9FB3AA;border:2px solid rgba(255,255,255,.55);
+  box-shadow:0 0 0 3px rgba(159,179,170,.22);
+}
+.lamp.green{background:#34D399;border-color:#A7F3D0;box-shadow:0 0 12px rgba(52,211,153,.85),0 0 0 3px rgba(52,211,153,.20)}
+.lamp.yellow{background:#F5B544;border-color:#FFE1A8;box-shadow:0 0 12px rgba(245,181,68,.85),0 0 0 3px rgba(245,181,68,.20)}
+.lamp.red{background:#FF6B5E;border-color:#FFC9C2;box-shadow:0 0 14px rgba(255,107,94,.9),0 0 0 3px rgba(255,107,94,.22);animation:lampPulse 1.6s ease-in-out infinite}
+@keyframes lampPulse{0%,100%{box-shadow:0 0 8px rgba(255,107,94,.65),0 0 0 3px rgba(255,107,94,.18)}50%{box-shadow:0 0 18px rgba(255,107,94,1),0 0 0 5px rgba(255,107,94,.28)}}
+@media (prefers-reduced-motion:reduce){.lamp.red{animation:none}}
+.pct{font-variant-numeric:tabular-nums}
+#load .pct{padding:2px 10px;border-radius:99px;border:1px solid transparent;white-space:nowrap}
+.pct.green{color:#A7F3D0}
+.pct.yellow{color:#FFE1A8}
+.pct.red{color:#FFC9C2}
+.pct.gray{color:#CDE6D9}
+#load .pct.green{background:rgba(52,211,153,.16);border-color:rgba(52,211,153,.55)}
+#load .pct.yellow{background:rgba(245,181,68,.16);border-color:rgba(245,181,68,.6)}
+#load .pct.red{background:rgba(255,107,94,.18);border-color:rgba(255,107,94,.65)}
+#load .pct.gray{background:rgba(159,179,170,.18);border-color:rgba(159,179,170,.55)}
+
+/* ---------- 提示條與內嵌頁面 ---------- */
+#note{
+  flex:none;display:none;padding:10px 16px;
+  background:linear-gradient(120deg,rgba(66,44,6,.95),rgba(38,28,5,.95));
+  border-bottom:1px solid rgba(245,181,68,.6);border-left:5px solid #F5B544;
+  color:#FFEDC4;font-size:15.5px;line-height:1.6;overflow-wrap:anywhere;
+}
+#note.on{display:block}
+#frames{flex:1;position:relative;min-height:0;min-width:0;background:#050D0A}
+#frames iframe{
+  position:absolute;inset:0;width:100%;height:100%;border:0;
+  background:#050D0A;display:none;
+}
+#frames iframe.on{display:block}
+.ver{
+  margin-top:22px;font-size:12.5px;font-weight:700;letter-spacing:.10em;
+  color:#8FB0A0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Microsoft JhengHei",monospace;
+  overflow-wrap:anywhere;
+}
+
+/* ---------- 出貨比對離線卡 ---------- */
+.offline{
+  position:absolute;inset:0;display:none;align-items:center;justify-content:center;
+  padding:16px;background:transparent;overflow-y:auto;
+}
+.offline.on{display:flex}
+.offline .box{
+  position:relative;width:100%;max-width:440px;padding:26px 22px;text-align:center;
+  background:linear-gradient(165deg,rgba(18,40,32,.98),rgba(7,21,16,.99) 62%);
+  border:1px solid rgba(94,234,190,.32);border-radius:16px;color:#EAF6F0;
+  box-shadow:0 22px 48px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.07);
+}
+.offline .box::before{
+  content:"";position:absolute;left:18px;right:18px;top:0;height:2px;border-radius:2px;
+  background:linear-gradient(90deg,transparent,rgba(43,217,167,.85),transparent);
+}
+.offline h2{margin:0 0 10px;font-size:19px;font-weight:700;line-height:1.42;color:#FFFFFF;overflow-wrap:anywhere}
+.offline p{margin:0 0 18px;color:#CDE6D9;font-size:15.5px;line-height:1.65;overflow-wrap:anywhere}
+.offline .go{
+  display:flex;align-items:center;justify-content:center;min-height:52px;
+  padding:13px 18px;border-radius:12px;text-decoration:none;
+  background:linear-gradient(180deg,#0E8768,#0B7A5E);color:#FFFFFF;
+  border:1px solid rgba(43,217,167,.65);
+  font-size:16.5px;font-weight:700;letter-spacing:.03em;line-height:1.4;
+  box-shadow:0 8px 22px rgba(14,159,122,.32),inset 0 1px 0 rgba(255,255,255,.25);
+}
+.offline .force{
+  display:inline-flex;align-items:center;min-height:44px;margin-top:8px;
+  padding:8px 10px;font-size:13.5px;font-weight:600;color:#A9F0D6;
+}
+
+/* ---------- 產能明細面板（右側抽屜） ---------- */
+#loadBack{position:fixed;inset:0;z-index:60;display:none;background:rgba(2,8,6,.68);backdrop-filter:blur(3px)}
+#loadBack.on{display:block}
+#loadPanel{
+  position:absolute;top:0;right:0;bottom:0;width:min(680px,100%);
+  overflow-y:auto;overflow-x:hidden;padding:18px 20px 44px;
+  background:linear-gradient(180deg,#0A1F17 0%,#06130E 340px,#040B08 100%);
+  border-left:1px solid rgba(43,217,167,.45);
+  box-shadow:-24px 0 54px rgba(0,0,0,.55);
+  color:#EAF6F0;font-size:15.5px;line-height:1.65;
+  font-variant-numeric:tabular-nums;
+}
+#loadPanel .top{
+  position:sticky;top:-18px;z-index:2;
+  display:flex;justify-content:space-between;align-items:center;gap:12px;
+  margin:-6px 0 8px;padding:12px 0 10px;
+  background:linear-gradient(180deg,#0A1F17 78%,rgba(10,31,23,.92));
+  border-bottom:1px solid rgba(94,234,190,.28);
+}
+#loadPanel h2{
+  display:flex;align-items:center;gap:10px;margin:0;min-width:0;
+  font-size:19px;font-weight:700;line-height:1.42;letter-spacing:.03em;color:#FFFFFF;
+  overflow-wrap:anywhere;
+}
+#loadPanel h2::before{content:"▸";color:#2BD9A7;text-shadow:0 0 12px rgba(43,217,167,.8)}
+#loadPanel h3{
+  margin:22px 0 8px;font-size:16.5px;font-weight:700;line-height:1.48;
+  letter-spacing:.02em;color:#FFFFFF;overflow-wrap:anywhere;
+}
+#loadPanel h3::before{
+  content:"// ";font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Microsoft JhengHei",monospace;
+  font-size:13px;font-weight:700;color:#2BD9A7;
+}
+#loadPanel .x,#loadPanel .btn{
+  min-height:48px;padding:11px 20px;border-radius:11px;white-space:nowrap;
+  border:1px solid rgba(168,214,193,.45);background:rgba(255,255,255,.09);
+  color:#FFFFFF;font-size:15.5px;font-weight:700;letter-spacing:.03em;line-height:1.4;
+}
+#loadPanel .btn.pri{
+  background:linear-gradient(180deg,#0E8768,#0B7A5E);
+  border-color:rgba(43,217,167,.65);
+  box-shadow:0 8px 22px rgba(14,159,122,.32),inset 0 1px 0 rgba(255,255,255,.25);
+}
+#loadPanel .x:active,#loadPanel .btn:active{transform:translateY(1px)}
+#loadPanel .mut{color:#CDE6D9;font-size:13.5px;line-height:1.65;overflow-wrap:anywhere}
+#loadPanel .sum{
+  margin:12px 0;padding:16px 18px;border-radius:14px;
+  background:linear-gradient(165deg,rgba(18,40,32,.98),rgba(7,21,16,.99) 62%);
+  border:1px solid rgba(94,234,190,.32);color:#EAF6F0;font-size:15.5px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.07);
+}
+#loadPanel .sum strong{display:block;margin:4px 0;font-size:19px;font-weight:700;line-height:1.45;color:#FFFFFF;overflow-wrap:anywhere}
+#loadPanel .warn{
+  margin:10px 0;padding:12px 14px;border-radius:12px;
+  background:linear-gradient(120deg,rgba(66,44,6,.92),rgba(38,28,5,.94));
+  border:1px solid rgba(245,181,68,.6);border-left:5px solid #F5B544;
+  color:#FFEDC4;font-size:15.5px;line-height:1.65;overflow-wrap:anywhere;
+}
+#loadPanel .warn b{color:#FFFFFF}
+#loadPanel .big{
+  margin:12px 0;padding:14px 16px;border-radius:12px;font-size:15.5px;line-height:1.65;
+  background:rgba(255,255,255,.06);border:1px solid rgba(168,214,193,.4);
+  border-left:6px solid #9FB3AA;color:#EAF6F0;overflow-wrap:anywhere;
+}
+#loadPanel .big strong{display:block;margin-bottom:4px;font-size:16.5px;font-weight:700;line-height:1.5;color:#FFFFFF}
+#loadPanel .big.green{background:rgba(52,211,153,.13);border-color:rgba(52,211,153,.55);border-left-color:#34D399;color:#D9F7E8}
+#loadPanel .big.yellow{background:rgba(245,181,68,.13);border-color:rgba(245,181,68,.6);border-left-color:#F5B544;color:#FFEDC4}
+#loadPanel .big.red{background:rgba(255,107,94,.14);border-color:rgba(255,107,94,.65);border-left-color:#FF6B5E;color:#FFE0DB}
+#loadPanel .say{
+  margin:8px 0;padding:12px 14px;border-radius:0 12px 12px 0;
+  background:rgba(255,255,255,.055);border:1px solid rgba(168,214,193,.32);
+  border-left:5px solid #9FB3AA;color:#EAF6F0;font-size:15.5px;line-height:1.7;
+  overflow-wrap:anywhere;
+}
+#loadPanel .say.green{border-left-color:#34D399;background:rgba(52,211,153,.10)}
+#loadPanel .say.yellow{border-left-color:#F5B544;background:rgba(245,181,68,.10)}
+#loadPanel .say.red{border-left-color:#FF6B5E;background:rgba(255,107,94,.11)}
+#loadPanel ol.do{list-style:none;margin:0;padding:0}
+#loadPanel ol.do li{
+  display:flex;gap:12px;align-items:baseline;min-width:0;
+  padding:12px 4px;border-bottom:1px solid rgba(168,214,193,.22);
+}
+#loadPanel ol.do .no{
+  flex:none;width:26px;text-align:center;padding:2px 0;border-radius:8px;
+  background:rgba(43,217,167,.12);border:1px solid rgba(43,217,167,.4);
+  color:#7EE7C4;font-size:13.5px;font-weight:700;font-variant-numeric:tabular-nums;
+}
+#loadPanel ol.do .n{flex:1;min-width:0;overflow-wrap:anywhere}
+#loadPanel ol.do .n b{font-size:16.5px;font-weight:700;color:#FFFFFF}
+#loadPanel ol.do .q{flex:none;text-align:right;white-space:nowrap;color:#CDE6D9;font-size:13.5px}
+#loadPanel ol.do .q b{font-size:19px;font-weight:700;color:#FFFFFF;font-variant-numeric:tabular-nums}
+#loadPanel .tag{
+  display:inline-block;padding:2px 9px;border-radius:99px;vertical-align:2px;
+  background:rgba(255,255,255,.12);border:1px solid rgba(168,214,193,.45);
+  color:#EAF6F0;font-size:12.5px;font-weight:700;letter-spacing:.08em;line-height:1.5;
+}
+#loadPanel .tag.red{background:#B33A2E;border-color:rgba(255,154,138,.8);color:#FFFFFF}
+#loadPanel details{
+  margin-top:14px;padding:4px 14px;border-radius:14px;
+  background:rgba(255,255,255,.04);border:1px solid rgba(168,214,193,.26);
+}
+#loadPanel summary{
+  display:flex;align-items:center;min-height:48px;padding:10px 2px;cursor:pointer;
+  font-size:16.5px;font-weight:700;line-height:1.45;color:#FFFFFF;overflow-wrap:anywhere;
+}
+#loadPanel summary::marker{color:#2BD9A7}
+#loadPanel summary::after{content:"▾";margin-left:auto;padding-left:12px;color:#2BD9A7;font-size:15px}
+#loadPanel details[open] summary::after{content:"▴"}
+#loadPanel details[open]{padding-bottom:16px}
+#loadPanel .wrap{overflow-x:auto;max-width:100%;margin:8px 0;-webkit-overflow-scrolling:touch}
+#loadPanel table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:15px;color:#EAF6F0}
+#loadPanel th,#loadPanel td{
+  padding:9px 10px;border-bottom:1px solid rgba(168,214,193,.22);
+  text-align:right;white-space:nowrap;vertical-align:top;
+}
+#loadPanel th{
+  color:#A9F0D6;font-size:12.5px;font-weight:700;letter-spacing:.08em;line-height:1.5;
+  background:rgba(43,217,167,.07);
+}
+#loadPanel th:first-child,#loadPanel td:first-child{text-align:left}
+#loadPanel table.rd td,#loadPanel table.rd th{text-align:right}
+#loadPanel table.rd td:first-child,#loadPanel table.rd th:first-child{text-align:left;white-space:normal;min-width:110px}
+#loadPanel table.rd tr.first td{background:rgba(43,217,167,.12);color:#FFFFFF;font-weight:700}
+#loadPanel .f{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin:12px 0;min-width:0}
+#loadPanel label{font-size:15.5px;font-weight:600;line-height:1.55;color:#EAF6F0;min-width:0}
+#loadPanel input{
+  display:block;margin-top:6px;width:150px;max-width:100%;min-height:50px;
+  padding:11px 13px;border-radius:11px;
+  border:1px solid rgba(148,196,175,.45);background:rgba(3,12,9,.78);
+  color:#FFFFFF;font-family:inherit;font-size:16px;line-height:1.5;
+  font-variant-numeric:tabular-nums;
+  box-shadow:inset 0 2px 8px rgba(0,0,0,.45);
+}
+#loadPanel input[type=date]{width:190px}
+#loadPanel input:focus{border-color:#2BD9A7;box-shadow:0 0 0 3px rgba(43,217,167,.22),inset 0 2px 8px rgba(0,0,0,.45);outline:none}
+
+/* ---------- 窄桌面與平板：產能條整列，頁籤改短字放得下 ---------- */
+@media (max-width:1279px){
+  #load{order:5;flex:1 1 100%}
+}
+@media (min-width:640px) and (max-width:1023px){
+  header{padding:10px 12px;gap:8px 10px}
+  header h1::after{display:none}
+  nav#nav{gap:4px}
+  nav#nav a{padding:9px 10px}
+  nav#nav a .full{display:none}
+  nav#nav a .short{display:inline;margin-left:4px}
+  #pop{font-size:13.5px}
+  #load{justify-content:center;text-align:center}
+  #hubWho{max-width:110px}
+}
+
+/* ---------- 手機：頁籤固定底部，頂部只留標題、登入與產能條 ---------- */
+@media (max-width:639px){
+  body{padding-bottom:calc(68px + env(safe-area-inset-bottom))}
+  header{padding:10px 12px;gap:8px}
+  header h1{font-size:20px}
+  header h1::after{display:none}
+  nav#nav{
+    position:fixed;left:0;right:0;bottom:0;z-index:40;
+    display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;
+    padding:6px 6px calc(6px + env(safe-area-inset-bottom));
+    border:0;border-top:1px solid rgba(43,217,167,.45);border-radius:0;
+    background:linear-gradient(180deg,rgba(8,30,23,.98),rgba(4,13,10,.99));
+    box-shadow:0 -12px 34px rgba(0,0,0,.55);
   }
-  /* 2026-12-16 UX P2-2：手機（640px 以下）分頁改到底部固定，四個都看得到 */
-  @media (max-width: 639px) {
-    header { padding:6px 10px; gap:6px; }
-    header h1 { font-size:15px; }
-    nav { position:fixed; left:0; right:0; bottom:0; z-index:10; background:#fff; border-top:1px solid var(--line); gap:0; overflow:visible;
-      padding:4px 4px calc(4px + env(safe-area-inset-bottom)); }
-    nav a { flex:1; display:flex; flex-direction:column; align-items:center; gap:2px; background:none; padding:6px 2px; font-size:12px; border-radius:8px; }
-    nav a.on { background:#e6f0fb; color:var(--pri); }
-    nav a .ico { font-size:20px; line-height:1; }
-    nav a .full { display:none; }
-    nav a .short { display:block; }
-    #load { width:100%; justify-content:space-between; gap:6px; padding:6px 10px; }
-    #load .w { display:none; }
-    #load { flex-wrap:wrap; } #load .c:first-child { flex:1 0 100%; justify-content:center; }
-    #loadPanel table.rd td:first-child { white-space:normal; } #loadPanel table.rd td, #loadPanel table.rd th { padding-left:4px; padding-right:4px; }
-    body { padding-bottom:calc(62px + env(safe-area-inset-bottom)); }
+  nav#nav a{
+    flex:none;flex-direction:column;justify-content:center;gap:2px;
+    min-height:56px;padding:6px 2px;border-radius:10px;
+    font-size:13.5px;font-weight:700;line-height:1.35;text-align:center;
+    white-space:normal;overflow-wrap:anywhere;
   }
-  .offline { position:absolute; inset:0; display:none; align-items:center; justify-content:center; padding:16px; background:#f6f7f9; }
-  .offline.on { display:flex; }
-  .offline .box { background:#fff; border:1px solid var(--line); border-radius:12px; padding:24px 20px; max-width:420px; width:100%; text-align:center; }
-  .offline h2 { font-size:19px; margin:0 0 10px; }
-  .offline p { color:var(--sub); font-size:14px; line-height:1.6; margin:0 0 18px; }
-  .offline .go { display:block; background:var(--pri); color:#fff; text-decoration:none; padding:14px; border-radius:10px; font-size:16px; font-weight:600; }
-  .offline .force { display:inline-block; margin-top:14px; font-size:13px; color:var(--sub); }
+  nav#nav a.on{
+    background:linear-gradient(180deg,rgba(43,217,167,.34),rgba(14,159,122,.26));
+    border-color:#2BD9A7;color:#FFFFFF;
+  }
+  nav#nav a .ico{font-size:20px;line-height:1.15}
+  nav#nav a .full{display:none}
+  nav#nav a .short{display:block}
+  #pop{order:3;margin-left:0}
+  .acct{order:2;margin-left:auto;padding-left:10px}
+  #hubWho{max-width:92px}
+  #hubLogin{min-height:44px;padding:9px 14px}
+  #load{order:5;flex:1 1 100%;justify-content:center;gap:6px 12px;padding:10px 12px;font-size:15px}
+  #load .c{justify-content:center;text-align:center}
+  #load .c:first-child{flex:1 0 100%}
+  #load .w{display:none}
+  #note{padding:10px 12px}
+  #loadPanel{width:100%;padding:16px 14px 40px;border-left:0}
+  #loadPanel .top{top:-16px}
+  #loadPanel th,#loadPanel td{padding:8px 6px}
+  #loadPanel table{font-size:14.5px}
+  #loadPanel ol.do{gap:0}
+  #loadPanel ol.do li{gap:9px;padding:11px 2px}
+  #loadPanel input{width:140px}
+  #loadPanel input[type=date]{width:180px}
+  .offline{padding:14px}
+  .offline .box{padding:22px 16px}
+}
+/* 手機：標題、單獨開啟、登入排同一列，頂部不要太高 */
+@media (max-width:639px){header{gap:6px 8px!important;padding:8px 10px!important}header h1{font-size:16px!important;margin:0!important}#pop{order:0!important;flex:0 0 auto!important;width:auto!important;padding:0!important;font-size:12px!important}#hubWho{max-width:52px!important;padding:0!important}.acct{margin-left:auto!important}}
 </style>
 </head>
 <body>
@@ -117,7 +418,7 @@
 <script>
 // 整合入口：三個工具原本的網址都照常可用（QR 碼、書籤不用改），這裡用分頁把它們放在一起。
 // 每個分頁第一次點開才載入，之後切換不重新載入（填到一半的資料不會不見）。
-const VERSION = 'xintea-hub-2026-12-29-7';
+const VERSION = 'xintea-hub-2027-01-01-1';
 // 2026-12-08：加「出貨比對」＝公司電腦本機的 shipment.html（start-shipment.bat 開的 localhost:8080），
 // 只有那台電腦能開；手機或別台電腦會是空白，上方黃條說明。第一次在這個分頁裡要再登入一次 Google
 // （嵌在工作台裡的頁面，瀏覽器不跟單獨開的分頁共用登入）。
