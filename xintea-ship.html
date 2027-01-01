@@ -28,9 +28,9 @@
   --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Microsoft JhengHei",monospace;
 }
 *{box-sizing:border-box}
-html{overflow-x:hidden;background:#050D0A;scroll-behavior:smooth}
+html{overflow-x:clip;background:#050D0A;scroll-behavior:smooth}
 body{
-  margin:0;min-height:100vh;overflow-x:hidden;
+  margin:0;min-height:100vh;overflow-x:clip;
   font-family:"PingFang TC","Microsoft JhengHei","Noto Sans TC",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:16px;line-height:1.65;letter-spacing:.01em;color:#D3E6DC;
   font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;
   background:
@@ -443,7 +443,7 @@ const firebaseConfig = {
   messagingSenderId: "175590672953",
   appId: "1:175590672953:web:6304ddce7b45b191529be8"
 };
-const VERSION = 'xintea-ship-2027-01-01-1';
+const VERSION = 'xintea-ship-2027-01-01-2';
 firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth(), db = firebase.firestore();
 const COL = 'xintea_b2b_jobs';
